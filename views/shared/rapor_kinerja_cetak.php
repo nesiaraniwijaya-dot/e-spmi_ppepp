@@ -31,11 +31,11 @@ $badgeColor = $predikatColors[$perf['predikat']] ?? '#6c757d';
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         body {
-            font-family: 'Times New Roman', Times, serif;
-            color: #222;
-            background-color: #f8f9fa;
-            line-height: 1.4;
-            font-size: 13px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            color: #2b303a;
+            background-color: #f4f6f9;
+            line-height: 1.5;
+            font-size: 12.5px;
         }
 
         .paper-sheet {
@@ -43,69 +43,41 @@ $badgeColor = $predikatColors[$perf['predikat']] ?? '#6c757d';
             width: 210mm;
             min-height: 297mm;
             margin: 20px auto;
-            padding: 20mm 20mm 25mm 20mm;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.12);
+            padding: 16mm 18mm 20mm 18mm;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.10);
             position: relative;
             box-sizing: border-box;
+            border-radius: 4px;
         }
 
-        /* Kop Surat Resmi */
-        .kop-surat {
-            border-bottom: 3px double #000;
+        /* Header Dokumen Softfile / Laporan Sistem */
+        .report-header {
+            border-bottom: 2px solid #0d6efd;
             padding-bottom: 12px;
-            margin-bottom: 20px;
+            margin-bottom: 18px;
         }
-        .kop-logo {
-            width: 85px;
+        .report-logo {
+            width: 44px;
             height: auto;
             object-fit: contain;
         }
-        .kop-text h6 {
-            font-family: Arial, sans-serif;
-            font-size: 13px;
-            font-weight: normal;
-            letter-spacing: 0.5px;
-            margin: 0;
-            text-transform: uppercase;
-        }
-        .kop-text h4 {
-            font-family: Arial, sans-serif;
-            font-size: 16px;
-            font-weight: bold;
-            letter-spacing: 0.5px;
-            margin: 2px 0;
-            color: #1a2a4b;
-        }
-        .kop-text h5 {
-            font-family: Arial, sans-serif;
-            font-size: 14px;
-            font-weight: bold;
-            margin: 2px 0;
-            color: #0b4578;
-        }
-        .kop-text p {
-            font-family: Arial, sans-serif;
-            font-size: 10.5px;
-            margin: 0;
-            color: #444;
-        }
 
-        /* Judul Rapor */
+        /* Judul Dokumen */
         .doc-title {
             text-align: center;
-            margin-bottom: 20px;
+            margin-bottom: 18px;
         }
         .doc-title h3 {
             font-size: 16px;
-            font-weight: bold;
+            font-weight: 700;
             text-transform: uppercase;
-            text-decoration: underline;
             margin-bottom: 4px;
-            letter-spacing: 0.8px;
+            letter-spacing: 0.5px;
+            color: #1e293b;
         }
         .doc-title .doc-subtitle {
             font-size: 12px;
-            color: #555;
+            color: #64748b;
             font-weight: 600;
         }
 
@@ -279,22 +251,31 @@ $badgeColor = $predikatColors[$perf['predikat']] ?? '#6c757d';
     <!-- Halaman Dokumen Fisik (A4) -->
     <div class="paper-sheet">
 
-        <!-- KOP SURAT RESMI -->
-        <div class="kop-surat d-flex align-items-center gap-3">
-            <img src="<?= BASE_URL ?>/assets/images/logo-unika.png" alt="Logo UNIKA" class="kop-logo" onerror="this.style.display='none'">
-            <div class="kop-text flex-grow-1 text-center">
-                <h6>Yayasan Sandjaja Semarang</h6>
-                <h4>UNIVERSITAS KATOLIK SOEGIJAPRANATA</h4>
-                <h5>LEMBAGA PENJAMINAN MUTU (LPM)</h5>
-                <p>Jl. Pawiyatan Luhur IV/1 Bendan Dhuwur Semarang 50234 | Telp. (024) 8441555 | Email: lpm@unika.ac.id</p>
+        <!-- HEADER DOKUMEN SOFTFILE SISTEM (TANPA KOP SURAT) -->
+        <div class="report-header d-flex justify-content-between align-items-center">
+            <div class="d-flex align-items-center gap-3">
+                <img src="<?= BASE_URL ?>/assets/images/logo-unika.png" alt="Logo UNIKA" class="report-logo" onerror="this.style.display='none'">
+                <div>
+                    <h5 class="fw-bold mb-0 text-dark" style="letter-spacing: 0.5px; font-size: 14.5px;">SISTA 2 &bull; SPMI PPEPP</h5>
+                    <div class="text-muted" style="font-size: 11px;">Sistem Informasi Standar & Penjaminan Mutu Internal</div>
+                    <div class="text-secondary fw-semibold" style="font-size: 10.5px;">Universitas Katolik Soegijapranata Semarang</div>
+                </div>
+            </div>
+            <div class="text-end">
+                <span class="badge bg-light text-primary border border-primary-subtle px-2 py-1 fw-bold" style="font-size: 11px;">
+                    <i class="fas fa-file-invoice me-1"></i> REKAPAN KINERJA UNIT
+                </span>
+                <div class="text-muted mt-1" style="font-size: 10.5px;">
+                    Dokumen Softfile &bull; Dicetak: <?= date('d/m/Y H:i') ?> WIB
+                </div>
             </div>
         </div>
 
         <!-- JUDUL DOKUMEN -->
         <div class="doc-title">
-            <h3>RAPOR EVALUASI & PEMANTAUAN KINERJA MUTU SPMI</h3>
+            <h3>REKAPAN EVALUASI & PEMANTAUAN KINERJA MUTU SPMI</h3>
             <div class="doc-subtitle">
-                IMPLEMENTASI SIKLUS PPEPP &bull; TAHUN AKADEMIK: <?= htmlspecialchars($perf['tahun_akademik']) ?>
+                IMPLEMENTASI SIKLUS MUTU PPEPP &bull; TAHUN AKADEMIK: <?= htmlspecialchars($perf['tahun_akademik']) ?>
             </div>
         </div>
 
