@@ -270,29 +270,41 @@ $totalDocs = count($documents);
                                             </button>
                                         </td>
                                         <td class="py-3 px-3 text-center" style="border-end: 1px solid #F1F5F9;">
-                                            <?php if ($filesCount > 0): ?>
+                                            <?php if ($filesCount > 0): 
+                                                $pf0 = $pDoc['files'][0];
+                                                $pf0Meta = get_portal_file_meta($pf0['file_path'] ?? '', $pf0['file_extension'] ?? '', $pf0['file_category'] ?? '');
+                                            ?>
                                                 <button type="button" class="btn btn-sm btn-light border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1 shadow-2xs"
                                                         data-bs-toggle="modal" data-bs-target="#pdfPreviewModal"
-                                                        data-title="<?= htmlspecialchars($pDoc['nama_dokumen']) ?>"
-                                                        data-pdf-url="<?= base_url($pDoc['files'][0]['file_path']) ?>"
-                                                        data-download-url="<?= base_url($pDoc['files'][0]['file_path']) ?>"
+                                                        data-doc-title="<?= htmlspecialchars($pDoc['nama_dokumen']) ?>"
+                                                        data-pdf-url="<?= base_url($pf0['file_path']) ?>"
+                                                        data-file-type="<?= htmlspecialchars($pf0Meta['type']) ?>"
+                                                        data-file-ext="<?= htmlspecialchars($pf0Meta['ext']) ?>"
+                                                        data-download-url="<?= base_url($pf0['file_path']) ?>"
                                                         data-can-download="1" style="font-size: 0.72rem;">
-                                                    <i class="fas fa-file-pdf text-danger"></i>
-                                                    <span><?= $filesCount ?> Berkas</span>
+                                                    <i class="<?= $pf0Meta['icon'] ?> <?= $pf0Meta['color_class'] ?>"></i>
+                                                    <span><?= $filesCount > 1 ? ($filesCount . ' Berkas') : htmlspecialchars($pf0Meta['tag']) ?></span>
                                                 </button>
-                                            <?php elseif ($hasLink): ?>
-                                                <a href="<?= htmlspecialchars($pDoc['external_link']) ?>" target="_blank" class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2.5 py-1 rounded-pill text-decoration-none" style="font-size: 0.72rem;">
-                                                    <i class="fab fa-google-drive me-1"></i> GDrive
+                                            <?php elseif ($hasLink): 
+                                                $pLinksParsed = parse_external_links($pDoc['external_link'] ?? '');
+                                                $pLinkUrl = !empty($pLinksParsed) ? $pLinksParsed[0]['url'] : '#';
+                                            ?>
+                                                <a href="<?= htmlspecialchars($pLinkUrl) ?>" target="_blank" rel="noopener noreferrer" class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2.5 py-1 rounded-pill text-decoration-none" style="font-size: 0.72rem;">
+                                                    <i class="fab fa-google-drive me-1"></i> <?= count($pLinksParsed) > 1 ? (count($pLinksParsed) . ' GDrive') : 'GDrive' ?>
                                                 </a>
-                                            <?php elseif ($hasLegacy): ?>
+                                            <?php elseif ($hasLegacy): 
+                                                $legMeta = get_portal_file_meta($pDoc['file_path'] ?? '');
+                                            ?>
                                                 <button type="button" class="btn btn-sm btn-light border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1 shadow-2xs"
                                                         data-bs-toggle="modal" data-bs-target="#pdfPreviewModal"
-                                                        data-title="<?= htmlspecialchars($pDoc['nama_dokumen']) ?>"
+                                                        data-doc-title="<?= htmlspecialchars($pDoc['nama_dokumen']) ?>"
                                                         data-pdf-url="<?= base_url($pDoc['file_path']) ?>"
+                                                        data-file-type="<?= htmlspecialchars($legMeta['type']) ?>"
+                                                        data-file-ext="<?= htmlspecialchars($legMeta['ext']) ?>"
                                                         data-download-url="<?= base_url($pDoc['file_path']) ?>"
                                                         data-can-download="1" style="font-size: 0.72rem;">
-                                                    <i class="fas fa-file-pdf text-danger"></i>
-                                                    <span>1 Berkas</span>
+                                                    <i class="<?= $legMeta['icon'] ?> <?= $legMeta['color_class'] ?>"></i>
+                                                    <span><?= htmlspecialchars($legMeta['tag']) ?></span>
                                                 </button>
                                             <?php else: ?>
                                                 <span class="badge rounded-pill px-2.5 py-1" style="background: #FEF3C7 !important; color: #92400E !important; border: 1px solid #FCD34D !important; font-size: 0.7rem; font-weight: 700;">
@@ -436,19 +448,27 @@ $totalDocs = count($documents);
                                             </button>
                                         </td>
                                         <td class="py-3 px-3 text-center" style="border-end: 1px solid #F1F5F9;">
-                                            <?php if ($filesCount > 0): ?>
+                                            <?php if ($filesCount > 0): 
+                                                $sf0 = $sDoc['files'][0];
+                                                $sf0Meta = get_portal_file_meta($sf0['file_path'] ?? '', $sf0['file_extension'] ?? '', $sf0['file_category'] ?? '');
+                                            ?>
                                                 <button type="button" class="btn btn-sm btn-light border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1 shadow-2xs"
                                                         data-bs-toggle="modal" data-bs-target="#pdfPreviewModal"
-                                                        data-title="<?= htmlspecialchars($sDoc['nama_dokumen']) ?>"
-                                                        data-pdf-url="<?= base_url($sDoc['files'][0]['file_path']) ?>"
-                                                        data-download-url="<?= base_url($sDoc['files'][0]['file_path']) ?>"
+                                                        data-doc-title="<?= htmlspecialchars($sDoc['nama_dokumen']) ?>"
+                                                        data-pdf-url="<?= base_url($sf0['file_path']) ?>"
+                                                        data-file-type="<?= htmlspecialchars($sf0Meta['type']) ?>"
+                                                        data-file-ext="<?= htmlspecialchars($sf0Meta['ext']) ?>"
+                                                        data-download-url="<?= base_url($sf0['file_path']) ?>"
                                                         data-can-download="1" style="font-size: 0.72rem;">
-                                                    <i class="fas fa-file-pdf text-danger"></i>
-                                                    <span><?= $filesCount ?> Berkas</span>
+                                                    <i class="<?= $sf0Meta['icon'] ?> <?= $sf0Meta['color_class'] ?>"></i>
+                                                    <span><?= $filesCount > 1 ? ($filesCount . ' Berkas') : htmlspecialchars($sf0Meta['tag']) ?></span>
                                                 </button>
-                                            <?php elseif ($hasLink): ?>
-                                                <a href="<?= htmlspecialchars($sDoc['external_link']) ?>" target="_blank" class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2.5 py-1 rounded-pill text-decoration-none" style="font-size: 0.72rem;">
-                                                    <i class="fab fa-google-drive me-1"></i> GDrive
+                                            <?php elseif ($hasLink): 
+                                                $sLinksParsed = parse_external_links($sDoc['external_link'] ?? '');
+                                                $sLinkUrl = !empty($sLinksParsed) ? $sLinksParsed[0]['url'] : '#';
+                                            ?>
+                                                <a href="<?= htmlspecialchars($sLinkUrl) ?>" target="_blank" rel="noopener noreferrer" class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2.5 py-1 rounded-pill text-decoration-none" style="font-size: 0.72rem;">
+                                                    <i class="fab fa-google-drive me-1"></i> <?= count($sLinksParsed) > 1 ? (count($sLinksParsed) . ' GDrive') : 'GDrive' ?>
                                                 </a>
                                             <?php else: ?>
                                                 <span class="badge bg-light text-secondary border px-2.5 py-1 rounded-pill" style="font-size: 0.7rem;">-</span>

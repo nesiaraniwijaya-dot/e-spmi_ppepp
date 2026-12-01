@@ -277,13 +277,21 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                 <!-- Aksi Cepat -->
                                 <td class="text-center">
                                     <div class="d-flex justify-content-center gap-1">
-                                        <!-- Lihat File PDF / Link -->
-                                        <?php if (!empty($act['file_path'])): ?>
-                                            <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-1"
+                                        <!-- Lihat File / Link -->
+                                        <?php if (!empty($act['file_path'])): 
+                                            $actMeta = get_portal_file_meta($act['file_path'], '', $act['file_category'] ?? '');
+                                        ?>
+                                            <button type="button" class="btn btn-xs <?= $actMeta['btn_outline_class'] ?> rounded-pill px-2 py-1"
                                                     data-bs-toggle="modal" data-bs-target="#pdfPreviewModal"
-                                                    onclick="previewPdf('<?= base_url($act['file_path']) ?>', '<?= htmlspecialchars($docName, ENT_QUOTES) ?>')"
-                                                    title="Pratinjau File PDF Dokumen">
-                                                <i class="fas fa-file-pdf text-danger"></i>
+                                                    data-pdf-url="<?= base_url($act['file_path']) ?>"
+                                                    data-file-type="<?= htmlspecialchars($actMeta['type'], ENT_QUOTES) ?>"
+                                                    data-file-ext="<?= htmlspecialchars($actMeta['ext'], ENT_QUOTES) ?>"
+                                                    data-doc-title="<?= htmlspecialchars($docName, ENT_QUOTES) ?>"
+                                                    data-public-limit="0"
+                                                    data-can-download="1"
+                                                    data-can-access="1"
+                                                    title="Pratinjau <?= htmlspecialchars($actMeta['label']) ?>">
+                                                <i class="<?= $actMeta['icon'] ?> <?= $actMeta['color_class'] ?>"></i>
                                             </button>
                                         <?php endif; ?>
                                         <?php 

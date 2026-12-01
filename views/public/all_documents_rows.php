@@ -6,100 +6,6 @@
  * - $startNum: integer starting index
  */
 
-if (!function_exists('get_portal_file_meta')) {
-    function get_portal_file_meta(string $path, string $extFallback = ''): array {
-        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION) ?: $extFallback);
-        switch ($ext) {
-            case 'docx':
-            case 'doc':
-                return [
-                    'ext' => $ext,
-                    'type' => 'word',
-                    'label' => 'File Word',
-                    'tag' => strtoupper($ext),
-                    'icon' => 'fas fa-file-word',
-                    'color_class' => 'text-primary',
-                    'badge_style' => 'background: #EFF6FF; color: #2563EB; border: 1px solid #BFDBFE;',
-                    'can_preview' => true,
-                    'btn_text' => 'View'
-                ];
-            case 'xlsx':
-            case 'xls':
-            case 'csv':
-                return [
-                    'ext' => $ext,
-                    'type' => 'excel',
-                    'label' => 'File Excel',
-                    'tag' => strtoupper($ext),
-                    'icon' => 'fas fa-file-excel',
-                    'color_class' => 'text-success',
-                    'badge_style' => 'background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0;',
-                    'can_preview' => true,
-                    'btn_text' => 'View'
-                ];
-            case 'pptx':
-            case 'ppt':
-                return [
-                    'ext' => $ext,
-                    'type' => 'ppt',
-                    'label' => 'File PPT',
-                    'tag' => strtoupper($ext),
-                    'icon' => 'fas fa-file-powerpoint',
-                    'color_class' => 'text-warning',
-                    'badge_style' => 'background: #FFF7ED; color: #EA580C; border: 1px solid #FED7AA;',
-                    'can_preview' => true,
-                    'btn_text' => 'View'
-                ];
-            case 'jpg':
-            case 'jpeg':
-            case 'png':
-            case 'webp':
-            case 'gif':
-                return [
-                    'ext' => $ext,
-                    'type' => 'image',
-                    'label' => 'Foto ' . strtoupper($ext === 'jpeg' ? 'JPG' : $ext),
-                    'tag' => 'FOTO',
-                    'icon' => 'fas fa-file-image',
-                    'color_class' => 'text-warning',
-                    'badge_style' => 'background: #FEF3C7; color: #D97706; border: 1px solid #FDE68A;',
-                    'can_preview' => true,
-                    'btn_text' => 'View'
-                ];
-                        case 'mp4':
-            case 'mkv':
-            case 'mov':
-            case 'webm':
-            case 'avi':
-            case 'm4a':
-                return [
-                    'ext' => $ext,
-                    'type' => 'video',
-                    'label' => 'Video ' . strtoupper($ext === 'm4a' ? 'Audio' : $ext),
-                    'tag' => strtoupper($ext),
-                    'icon' => 'fas fa-file-video',
-                    'color_class' => 'text-purple',
-                    'badge_style' => 'background: #EDE9FE; color: #7C3AED; border: 1px solid #DDD6FE;',
-                    'can_preview' => true,
-                    'btn_text' => 'View'
-                ];
-            case 'pdf':
-            default:
-                return [
-                    'ext' => $ext ?: 'pdf',
-                    'type' => 'pdf',
-                    'label' => 'File PDF',
-                    'tag' => 'PDF',
-                    'icon' => 'fas fa-file-pdf',
-                    'color_class' => 'text-danger',
-                    'badge_style' => '',
-                    'can_preview' => true,
-                    'btn_text' => 'View'
-                ];
-        }
-    }
-}
-
 $isUnikaUser = is_unika_user_logged_in();
 $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI'] ?? '/dokumen'));
 ?>
@@ -187,8 +93,8 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                             <i class="fas fa-folder-open me-1"></i> <?= $filesCount ?> Berkas
                         </span>
                     <?php else: 
-                        $firstFile = !empty($files) ? $files[0] : ['file_path' => $doc['file_path'], 'file_extension' => $doc['file_extension'] ?? ''];
-                        $fMeta = get_portal_file_meta($firstFile['file_path'] ?? '', $firstFile['file_extension'] ?? '');
+                        $firstFile = !empty($files) ? $files[0] : ['file_path' => $doc['file_path'], 'file_extension' => $doc['file_extension'] ?? '', 'file_category' => ''];
+                        $fMeta = get_portal_file_meta($firstFile['file_path'] ?? '', $firstFile['file_extension'] ?? '', $firstFile['file_category'] ?? '');
                     ?>
                         <?php if (!empty($fMeta['badge_style'])): ?>
                             <span class="badge" style="<?= $fMeta['badge_style'] ?> font-size: 0.72rem;">
@@ -226,7 +132,7 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                     <?php foreach ($files as $fItem): 
                                         $fLimit = $isUnikaUser ? 0 : 1;
                                         $fCanDl = $isUnikaUser ? 1 : 0;
-                                        $itemMeta = get_portal_file_meta($fItem['file_path'] ?? '', $fItem['file_extension'] ?? '');
+                                        $itemMeta = get_portal_file_meta($fItem['file_path'] ?? '', $fItem['file_extension'] ?? '', $fItem['file_category'] ?? '');
                                     ?>
                                         <li class="mb-1.5">
                                             <?php if (!$itemMeta['can_preview']): ?>
@@ -286,10 +192,10 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                             </div>
                         <?php else: ?>
                             <?php 
-                            $singleFile = !empty($files) ? $files[0] : ['file_path' => $doc['file_path'], 'file_name' => $doc['nama_dokumen'], 'narasi' => '']; 
+                            $singleFile = !empty($files) ? $files[0] : ['file_path' => $doc['file_path'], 'file_name' => $doc['nama_dokumen'], 'file_extension' => $doc['file_extension'] ?? '', 'file_category' => '', 'narasi' => '']; 
                             $sLimit = $isUnikaUser ? 0 : 1;
                             $sCanDl = $isUnikaUser ? 1 : 0;
-                            $singleMeta = get_portal_file_meta($singleFile['file_path'] ?? '', $singleFile['file_extension'] ?? '');
+                            $singleMeta = get_portal_file_meta($singleFile['file_path'] ?? '', $singleFile['file_extension'] ?? '', $singleFile['file_category'] ?? '');
                             ?>
                             
                             <?php if (!$singleMeta['can_preview']): ?>
@@ -515,10 +421,11 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                     <?php endif; ?>
                                     <?php foreach ($pubFiles as $pf): ?>
                                         <?php if (!empty(trim($pf['narasi'] ?? '')) && trim($pf['narasi']) !== trim($doc['deskripsi'] ?? '')): ?>
+                                            <?php $pfNarMeta = get_portal_file_meta($pf['file_path'] ?? '', $pf['file_extension'] ?? '', $pf['file_category'] ?? ''); ?>
                                             <div class="p-2.5 rounded-3 bg-light border border-light-subtle text-secondary small mb-1.5" style="line-height: 1.5; font-size: 0.8rem;">
                                                 <div class="d-flex align-items-center justify-content-between gap-2 mb-1 flex-wrap">
                                                     <span class="fw-semibold text-dark d-flex align-items-center gap-1.5 text-truncate" style="max-width: 450px;">
-                                                        <i class="<?= ($pf['file_category'] ?? '') === 'photo' ? 'fas fa-image text-info' : 'fas fa-file-pdf text-danger' ?> flex-shrink-0"></i>
+                                                        <i class="<?= $pfNarMeta['icon'] ?> <?= $pfNarMeta['color_class'] ?> flex-shrink-0"></i>
                                                         <span class="text-truncate"><?= htmlspecialchars($pf['file_name']) ?></span>
                                                     </span>
                                                     <?php if (!empty($pf['folder_name'])): ?>
@@ -561,7 +468,7 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                     <?php else: ?>
                                         <div class="d-flex flex-column gap-2">
                                             <?php foreach ($pubFiles as $pf): 
-                                                $pfMeta = get_portal_file_meta($pf['file_path'] ?? '', $pf['file_extension'] ?? '');
+                                                $pfMeta = get_portal_file_meta($pf['file_path'] ?? '', $pf['file_extension'] ?? '', $pf['file_category'] ?? '');
                                                 $pfLimit = $isUnikaUser ? 0 : 1;
                                                 $pfCanDl = $isUnikaUser ? 1 : 0;
                                             ?>
@@ -573,9 +480,9 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                                         <div class="text-truncate">
                                                             <div class="fw-semibold text-dark small text-truncate" title="<?= htmlspecialchars($pf['file_name']) ?>"><?= htmlspecialchars($pf['file_name']) ?></div>
                                                             <div class="text-muted" style="font-size: 0.7rem;">
-                                                                <span><?= htmlspecialchars(strtoupper($pfMeta['ext'])) ?></span>
+                                                                <span><?= htmlspecialchars($pfMeta['tag']) ?></span>
                                                                 <?php if (!empty($pf['file_size'])): ?>
-                                                                    <span>&bull; <?= round($pf['file_size'] / 1024, 1) ?> KB</span>
+                                                                    <span>&bull; <?= htmlspecialchars(is_numeric($pf['file_size']) ? format_file_size($pf['file_size']) : $pf['file_size']) ?></span>
                                                                 <?php endif; ?>
                                                                 <?php if (!empty($pf['folder_name'])): ?>
                                                                     <span>&bull; <?= htmlspecialchars($pf['folder_name']) ?></span>

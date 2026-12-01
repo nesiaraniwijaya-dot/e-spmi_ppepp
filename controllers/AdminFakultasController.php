@@ -631,17 +631,7 @@ class AdminFakultasController extends Controller {
         $docFiles = $stmtFiles->fetchAll();
 
         if (empty($docFiles) && !empty($doc['file_path'])) {
-            $docFiles = [
-                [
-                    'id' => 0,
-                    'document_id' => $doc['id'],
-                    'file_name' => basename($doc['file_path']),
-                    'file_path' => $doc['file_path'],
-                    'file_size' => $doc['file_size'] ?? '',
-                    'file_extension' => $doc['file_extension'] ?? 'pdf',
-                    'narasi' => ''
-                ]
-            ];
+            $docFiles = [build_legacy_file_entry($doc, true)];
         }
 
         $bidangList = $this->getScopedBidangList();
@@ -796,7 +786,7 @@ class AdminFakultasController extends Controller {
                         foreach ($_FILES[$fileKey]['name'] as $fIdx => $origName) {
                             if (!empty($origName) && $_FILES[$fileKey]['error'][$fIdx] === UPLOAD_ERR_OK) {
                                 $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-                                if (in_array($ext, $allowedExts)) {
+                                if (is_allowed_upload_extension($ext)) {
                                     $fileNarasis = !empty($d['file_narasi']) && is_array($d['file_narasi']) ? array_values($d['file_narasi']) : [];
                                     $fNarasi = trim($fileNarasis[$fIdx] ?? ($d['file_narasi'][$fIdx] ?? ''));
                                     if (empty($fNarasi)) {
@@ -847,7 +837,7 @@ class AdminFakultasController extends Controller {
                             $rawB64 = $b64Item['data'] ?? '';
                             if (empty($origName) || empty($rawB64)) continue;
                             $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-                            if (in_array($ext, $allowedExts)) {
+                            if (is_allowed_upload_extension($ext)) {
                                 $fileNarasis = !empty($d['file_narasi']) && is_array($d['file_narasi']) ? array_values($d['file_narasi']) : [];
                                 $fNarasi = trim($fileNarasis[$fIdx] ?? ($d['file_narasi'][$fIdx] ?? ''));
                                 if (empty($fNarasi)) {
@@ -1388,7 +1378,7 @@ class AdminFakultasController extends Controller {
                 foreach ($_FILES['files']['name'] as $idx => $origName) {
                     if (!empty($origName) && $_FILES['files']['error'][$idx] === UPLOAD_ERR_OK) {
                         $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-                        if (in_array($ext, $allowedExts)) {
+                        if (is_allowed_upload_extension($ext)) {
                             $fNarasi = trim($newNarasis[$idx] ?? ($_POST['file_narasi'][$idx] ?? ''));
                             if (empty($fNarasi)) {
                                 $fNarasi = pathinfo($origName, PATHINFO_FILENAME);
@@ -1453,7 +1443,7 @@ class AdminFakultasController extends Controller {
                     $rawB64 = $b64Item['data'] ?? '';
                     if (empty($origName) || empty($rawB64)) continue;
                     $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-                    if (in_array($ext, $allowedExts)) {
+                    if (is_allowed_upload_extension($ext)) {
                         $fNarasi = trim($newNarasis[$idx] ?? ($_POST['file_narasi'][$idx] ?? ''));
                         if (empty($fNarasi)) {
                             $fNarasi = pathinfo($origName, PATHINFO_FILENAME);
@@ -1857,15 +1847,7 @@ class AdminFakultasController extends Controller {
         foreach ($documents as &$d) {
             $d['files'] = $groupedFiles[$d['id']] ?? [];
             if (empty($d['files']) && !empty($d['file_path'])) {
-                $d['files'][] = [
-                    'id' => 0,
-                    'document_id' => $d['id'],
-                    'file_name' => $d['nama_dokumen'] . '.' . ($d['file_extension'] ?: 'pdf'),
-                    'file_path' => $d['file_path'],
-                    'file_size' => $d['file_size'] ?? '',
-                    'file_extension' => $d['file_extension'] ?? 'pdf',
-                    'sub_bidang_ids' => !empty($d['sub_bidang_id']) ? [$d['sub_bidang_id']] : []
-                ];
+                $d['files'][] = build_legacy_file_entry($d);
             }
         }
         unset($d);

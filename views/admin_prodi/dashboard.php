@@ -430,9 +430,12 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                                 <span class="badge" style="background: #EDE9FE; color: #7C3AED; border: 1px solid #DDD6FE; font-size:0.7rem;">
                                                     <i class="fas fa-layer-group me-1"></i> Kombinasi
                                                 </span>
-                                            <?php elseif ($rdHasFiles): ?>
-                                                <span class="badge rounded-pill" style="background: #FEE2E2 !important; color: #991B1B !important; border: 1px solid #FCA5A5 !important; font-size:0.72rem; font-weight: 700;">
-                                                    <i class="fas fa-file-pdf me-1" style="color: #DC2626 !important;"></i> <?= $rdFilesCount > 1 ? $rdFilesCount . ' Berkas' : 'PDF' ?>
+                                            <?php elseif ($rdHasFiles): 
+                                                $rdF0 = $rdFiles[0] ?? null;
+                                                $rdMeta = $rdF0 ? get_portal_file_meta($rdF0['file_path'] ?? '', $rdF0['file_extension'] ?? '', $rdF0['file_category'] ?? '') : get_portal_file_meta($rd['file_path'] ?? '');
+                                            ?>
+                                                <span class="badge rounded-pill" style="<?= $rdMeta['badge_style'] ?> font-size:0.72rem; font-weight: 700;">
+                                                    <i class="<?= $rdMeta['icon'] ?> me-1"></i> <?= $rdFilesCount > 1 ? $rdFilesCount . ' Berkas' : htmlspecialchars($rdMeta['tag']) ?>
                                                 </span>
                                             <?php elseif ($rdHasLinks): ?>
                                                 <span class="badge rounded-pill" style="background: #EFF6FF !important; color: #1E40AF !important; border: 1px solid #93C5FD !important; font-size:0.72rem; font-weight: 700;">

@@ -166,16 +166,13 @@ $siklusMeta = $siklusBadges[$siklusKey] ?? ['label' => strtoupper($doc['siklus']
                             <?php foreach ($files as $fIdx => $f): 
                                 $isLink = ($f['file_category'] ?? '') === 'link' || !empty($f['external_link']);
                                 $fileUrl = $isLink ? ($f['external_link'] ?? $f['url'] ?? '#') : base_url($f['file_path']);
-                                $fExt = strtolower(pathinfo($f['file_path'] ?? $f['file_name'], PATHINFO_EXTENSION));
-                                $isImg = in_array($fExt, ['jpg', 'jpeg', 'png', 'webp', 'gif']);
-                                $isWord = in_array($fExt, ['doc', 'docx']);
-                                $isExcel = in_array($fExt, ['xls', 'xlsx']);
-                                $iconClass = $isLink ? 'fab fa-google-drive text-primary' : ($isImg ? 'fas fa-file-image text-warning' : ($isWord ? 'fas fa-file-word text-primary' : ($isExcel ? 'fas fa-file-excel text-success' : 'fas fa-file-pdf text-danger')));
+                                $fMeta = $isLink ? null : get_portal_file_meta($f['file_path'] ?? '', $f['file_extension'] ?? '', $f['file_category'] ?? '');
+                                $iconClass = $isLink ? 'fab fa-google-drive text-primary' : ($fMeta['icon'] . ' ' . $fMeta['color_class']);
                             ?>
                                 <div class="card border rounded-3 p-3 bg-white shadow-2xs">
                                     <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
                                         <div class="d-flex align-items-center gap-3 flex-grow-1 min-w-0">
-                                            <div class="p-2.5 rounded-3 bg-light border flex-shrink-0 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                                            <div class="p-2.5 rounded-3 bg-light border flex-shrink-0 d-flex align-items-center justify-content-center" style="<?= !$isLink && $fMeta ? $fMeta['badge_style'] : '' ?> width: 44px; height: 44px;">
                                                 <i class="<?= $iconClass ?> fa-lg"></i>
                                             </div>
                                             <div class="flex-grow-1 min-w-0">
@@ -183,6 +180,9 @@ $siklusMeta = $siklusBadges[$siklusKey] ?? ['label' => strtoupper($doc['siklus']
                                                     <?= htmlspecialchars($f['file_name']) ?>
                                                 </div>
                                                 <div class="text-muted d-flex align-items-center gap-2 flex-wrap small" style="font-size: 0.74rem;">
+                                                    <?php if (!$isLink && $fMeta): ?>
+                                                        <span class="badge rounded-pill px-2 py-0.5 fw-bold" style="<?= $fMeta['badge_style'] ?> font-size: 0.65rem;"><?= htmlspecialchars($fMeta['tag']) ?></span>
+                                                    <?php endif; ?>
                                                     <?php if (!empty($f['folder_name'])): ?>
                                                         <span class="badge rounded-pill bg-light text-secondary border px-2 py-0.5" style="font-size: 0.68rem;">
                                                             <i class="fas fa-folder me-1"></i><?= htmlspecialchars($f['folder_name']) ?>

@@ -86,18 +86,40 @@ document.addEventListener('DOMContentLoaded', function () {
     // Helper: Convert Google Drive/Docs URL into embedded preview URL
     function toEmbedPreviewUrl(rawUrl) {
         if (!rawUrl) return '';
-        let url = rawUrl.trim();
-        const driveMatch = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+        let url = String(rawUrl).trim();
+        // Safety guard if raw JSON link array was ever passed
+        if (url.startsWith('[')) {
+            try {
+                const parsed = JSON.parse(url);
+                if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].url) {
+                    url = String(parsed[0].url).trim();
+                }
+            } catch (e) {}
+        }
+        // Handle /file/d/ID or /u/0/file/d/ID
+        const driveMatch = url.match(/drive\.google\.com\/(?:u\/\d+\/)?file\/d\/([a-zA-Z0-9_-]+)/i);
         if (driveMatch && driveMatch[1]) {
             return `https://drive.google.com/file/d/${driveMatch[1]}/preview`;
         }
-        const idMatch = url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+        // Handle Google Drive Folders
+        const folderMatch = url.match(/drive\.google\.com\/(?:u\/\d+\/)?(?:drive\/(?:u\/\d+\/)?)?folders\/([a-zA-Z0-9_-]+)/i);
+        if (folderMatch && folderMatch[1]) {
+            return `https://drive.google.com/embeddedfolderview?id=${folderMatch[1]}#list`;
+        }
+        // Handle open?id=ID, uc?id=ID, drive.usercontent.google.com/download?id=ID
+        const idMatch = url.match(/(?:drive|docs|drive\.usercontent)\.google\.com\/.*[?&]id=([a-zA-Z0-9_-]+)/i);
         if (idMatch && idMatch[1]) {
             return `https://drive.google.com/file/d/${idMatch[1]}/preview`;
         }
-        const docsMatch = url.match(/(https:\/\/docs\.google\.com\/(?:document|spreadsheets|presentation)\/d\/[a-zA-Z0-9_-]+)/);
-        if (docsMatch && docsMatch[1]) {
-            return `${docsMatch[1]}/preview`;
+        // Handle Google Forms
+        const formsMatch = url.match(/https:\/\/docs\.google\.com\/(?:u\/\d+\/)?forms(?:\/u\/\d+)?\/d\/((?:e\/)?[a-zA-Z0-9_-]+)/i);
+        if (formsMatch && formsMatch[1]) {
+            return `https://docs.google.com/forms/d/${formsMatch[1]}/viewform?embedded=true`;
+        }
+        // Handle Google Docs, Sheets, Slides, Drawings
+        const docsMatch = url.match(/https:\/\/docs\.google\.com\/(?:u\/\d+\/)?(document|spreadsheets|presentation|drawings)(?:\/u\/\d+)?\/d\/([a-zA-Z0-9_-]+)/i);
+        if (docsMatch && docsMatch[1] && docsMatch[2]) {
+            return `https://docs.google.com/${docsMatch[1]}/d/${docsMatch[2]}/preview`;
         }
         return url;
     }
@@ -319,9 +341,17 @@ document.addEventListener('DOMContentLoaded', function () {
         function loadPdfModalContent(button) {
             if (!button) return;
 
-            const isLinkDoc = button.getAttribute('data-is-link') === '1';
             const pdfUrl = button.getAttribute('data-pdf-url') || '';
-            const linkUrl = button.getAttribute('data-link-url') || '';
+            let linkUrl = button.getAttribute('data-link-url') || button.getAttribute('data-gdrive-url') || '';
+            if (linkUrl.trim().startsWith('[')) {
+                try {
+                    const parsedLinks = JSON.parse(linkUrl);
+                    if (Array.isArray(parsedLinks) && parsedLinks.length > 0 && parsedLinks[0].url) {
+                        linkUrl = String(parsedLinks[0].url).trim();
+                    }
+                } catch (e) {}
+            }
+            const isLinkDoc = button.getAttribute('data-is-link') === '1' || (!pdfUrl && !!linkUrl);
             const docTitle = button.getAttribute('data-doc-title') || 'Dokumen Mutu';
             const docNarasi = button.getAttribute('data-doc-narasi') || '';
             const docStandar = button.getAttribute('data-doc-standar') || '';
@@ -462,10 +492,12 @@ document.addEventListener('DOMContentLoaded', function () {
                             filesList.forEach((fl, fIdx) => {
                                 const isActive = (fIdx === 0);
                                 const btnClass = isActive ? 'btn-primary text-white fw-bold active-file-btn' : 'btn-outline-light text-white';
-                                const iconClass = fl.type === 'link' ? 'fab fa-google-drive' : 'fas fa-file-pdf';
+                                const iconClass = fl.type === 'link'
+                                    ? 'fab fa-google-drive'
+                                    : (fl.icon || 'fas fa-file-lines');
                                 multiBtns += `
                                     <button type="button" class="btn btn-xs rounded-pill px-3 py-1 text-truncate multi-file-switch-btn ${btnClass}" 
-                                            style="max-width: 200px; font-size: 0.75rem;" 
+                                            style="max-width: 220px; font-size: 0.75rem;" 
                                             data-file-index="${fIdx}"
                                             title="${fl.name}">
                                         <i class="${iconClass} me-1"></i> ${fl.name}
@@ -503,6 +535,8 @@ document.addEventListener('DOMContentLoaded', function () {
                                     } else {
                                         mockBtn.setAttribute('data-is-link', '0');
                                         mockBtn.setAttribute('data-pdf-url', fileObj.url);
+                                        if (fileObj.file_type) mockBtn.setAttribute('data-file-type', fileObj.file_type);
+                                        if (fileObj.file_ext) mockBtn.setAttribute('data-file-ext', fileObj.file_ext);
                                     }
 
                                     loadPdfModalContent(mockBtn);
@@ -614,7 +648,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (totalInfo) totalInfo.textContent = 'Pratinjau Langsung Tautan Cloud';
 
                     if (iframeWrap && iframeEl) {
-                        iframeWrap.style.display = 'block';
+                        iframeWrap.style.display = 'flex';
+                        const fallbackLink = document.getElementById('pdfIframeFallbackLink');
+                        if (fallbackLink) fallbackLink.href = linkUrl;
                         iframeEl.src = toEmbedPreviewUrl(linkUrl);
                         iframeEl.onload = function () {
                             if (loadingIndicator) loadingIndicator.style.display = 'none';
@@ -695,17 +731,78 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             // Check file format & extension
-            const fileExtMatch = (pdfUrl || '').split('?')[0].split('#')[0].split('.').pop().toLowerCase();
+            const rawUrlExt = ((pdfUrl || '').split('?')[0].split('#')[0].split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            const attrExt = (button.getAttribute('data-file-ext') || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            const fileExtMatch = attrExt || rawUrlExt;
             const fileTypeAttr = (button.getAttribute('data-file-type') || '').toLowerCase();
             const isImageExt = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'].includes(fileExtMatch);
             const hasImageInName = /\.(jpe?g|png|webp|gif|bmp)(\s|$|\?|#|\.)/i.test(pdfUrl) || /\.(jpe?g|png|webp|gif|bmp)(\s|$)/i.test(docTitle);
             const isImageFile = isImageExt || fileTypeAttr === 'image' || fileTypeAttr === 'photo' || hasImageInName;
-            const isVideoExt = ['mp4', 'mkv', 'mov', 'webm', 'avi', 'm4a'].includes(fileExtMatch);
-            const hasVideoInName = /\.(mp4|mkv|mov|webm|avi|m4a)(\s|$|\?|#|\.)/i.test(pdfUrl) || /\.(mp4|mkv|mov|webm|avi|m4a)(\s|$)/i.test(docTitle);
+            const isVideoExt = ['mp4', 'mkv', 'mov', 'webm', 'avi', 'm4a', 'mp3', 'wav'].includes(fileExtMatch);
+            const hasVideoInName = /\.(mp4|mkv|mov|webm|avi|m4a|mp3|wav)(\s|$|\?|#|\.)/i.test(pdfUrl) || /\.(mp4|mkv|mov|webm|avi|m4a|mp3|wav)(\s|$)/i.test(docTitle);
             const isVideoFile = isVideoExt || fileTypeAttr === 'video' || hasVideoInName;
             const isWordFile = ['docx', 'doc'].includes(fileExtMatch) || fileTypeAttr === 'word' || fileTypeAttr === 'docx';
             const isExcelFile = ['xlsx', 'xls', 'csv'].includes(fileExtMatch) || fileTypeAttr === 'excel';
             const isPptFile = ['pptx', 'ppt'].includes(fileExtMatch) || fileTypeAttr === 'ppt' || fileTypeAttr === 'powerpoint';
+            const isTextFile = ['txt', 'md', 'json', 'conf', 'sql', 'xml', 'log'].includes(fileExtMatch) || fileTypeAttr === 'text';
+            const isArchiveExt = ['zip', 'rar', '7z', 'tar', 'gz'].includes(fileExtMatch) || fileTypeAttr === 'archive';
+            const isOtherNonPdf = !isImageFile && !isVideoFile && !isWordFile && !isExcelFile && !isPptFile && !isTextFile && fileExtMatch !== '' && fileExtMatch !== 'pdf';
+
+            function renderGenericDownloadCard(cfg) {
+                const { iconClass, accentBg, badgeBg, tagText, titleText, descText, downloadLabel } = cfg;
+                if (headerIcon) headerIcon.className = `${iconClass} fa-lg`;
+                if (toolbar) toolbar.style.display = 'none';
+                if (loadingIndicator) loadingIndicator.style.display = 'none';
+                if (totalInfo) totalInfo.textContent = tagText;
+                const pageCounter = document.getElementById('pdfPageCounterBadge');
+                if (pageCounter) pageCounter.textContent = (fileExtMatch || 'FILE').toUpperCase();
+
+                const allowDl = isUserLoggedIn || canDownload === 1;
+                const curPath = window.location.pathname + window.location.search;
+                const loginUrlWithReturn = `${window.LOGIN_URL || '/login'}?return_url=${encodeURIComponent(curPath)}`;
+
+                if (accessBadge) {
+                    if (isUserLoggedIn) {
+                        accessBadge.className = 'badge bg-success bg-opacity-90 text-white rounded-pill px-2.5 py-1 fw-bold';
+                        accessBadge.innerHTML = `<i class="fas fa-unlock me-1"></i> Akses Penuh (${tagText})`;
+                    } else if (allowDl) {
+                        accessBadge.className = 'badge bg-light text-dark border rounded-pill px-2.5 py-1 fw-bold';
+                        accessBadge.innerHTML = `<i class="fas fa-download me-1"></i> Siap Unduh (${tagText})`;
+                    } else {
+                        accessBadge.className = 'badge bg-light text-primary border rounded-pill px-2.5 py-1 fw-bold';
+                        accessBadge.innerHTML = '<i class="fas fa-lock me-1"></i> Pratinjau Terbatas';
+                    }
+                }
+
+                if (downloadContainer) {
+                    downloadContainer.innerHTML = allowDl
+                        ? `<a href="${pdfUrl}" target="_blank" download class="btn btn-sm btn-outline-light rounded-pill px-3"><i class="fas fa-download me-1"></i> ${downloadLabel}</a>`
+                        : `<a href="${loginUrlWithReturn}" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold text-white bg-scu-blue border-0"><i class="fas fa-lock me-1"></i> Login untuk Unduh</a>`;
+                }
+
+                if (pagesContainer) {
+                    pagesContainer.style.display = 'block';
+                    pagesContainer.innerHTML = `
+                        <div class="card border-0 shadow-sm rounded-4 p-4 text-center my-5 mx-auto" style="max-width: 540px; background: #ffffff;">
+                            <div class="rounded-circle ${accentBg} mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 68px; height: 68px;">
+                                <i class="${iconClass} fa-2x"></i>
+                            </div>
+                            <h5 class="fw-bold text-dark mb-1 text-break">${titleText}</h5>
+                            <span class="badge ${badgeBg} rounded-pill px-3 py-1 my-2 fw-bold" style="font-size:0.75rem;">${tagText}</span>
+                            <p class="text-muted small mb-4" style="line-height:1.6;">${descText}</p>
+                            ${allowDl
+                                ? `<a href="${pdfUrl}" target="_blank" download class="btn btn-primary rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-download"></i> ${downloadLabel}</a>`
+                                : `<a href="${loginUrlWithReturn}" class="btn btn-primary bg-scu-blue border-0 rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-lock"></i> Masuk Akun UNIKA untuk Mengunduh</a>`
+                            }
+                        </div>
+                    `;
+                }
+
+                if (isReviewMode && reviewActionBox) {
+                    reviewActionBox.style.display = 'block';
+                    if (reviewStatusHint) reviewStatusHint.innerHTML = `<strong class="text-info"><i class="fas fa-check-circle me-1"></i> ${tagText} Siap.</strong> Silakan unduh berkas jika perlu lalu lengkapi keputusan review di bawah.`;
+                }
+            }
 
             function renderImageDirectPreview(url, title) {
                 if (headerIcon) headerIcon.className = 'fas fa-file-image fa-lg text-warning';
@@ -869,20 +966,28 @@ document.addEventListener('DOMContentLoaded', function () {
                 function renderWordFallback(container) {
                     if (loadingIndicator) loadingIndicator.style.display = 'none';
                     if (!container) return;
+                    const allowDl = isUserLoggedIn || canDownload === 1;
+                    const curPath = window.location.pathname + window.location.search;
+                    const loginUrlWithReturn = `${window.LOGIN_URL || '/login'}?return_url=${encodeURIComponent(curPath)}`;
                     container.style.display = 'block';
                     container.innerHTML = `
                         <div class="card border-0 shadow-sm rounded-4 p-4 text-center my-5 mx-auto" style="max-width: 520px; background: #ffffff;">
                             <div class="rounded-circle bg-primary bg-opacity-10 text-primary mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 64px; height: 64px;">
                                 <i class="fas fa-file-word fa-2x"></i>
                             </div>
-                            <h5 class="fw-bold text-dark mb-1">${docTitle}</h5>
-                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1 my-2" style="font-size:0.75rem;">Berkas Microsoft Word (.${fileExtMatch.toUpperCase()})</span>
-                            <p class="text-muted small mb-4" style="line-height:1.6;">Dokumen mutu ini berformat Microsoft Word. Anda dapat langsung mengunduhnya untuk dibuka dan diedit menggunakan Microsoft Word, Google Docs, atau WPS Office.</p>
-                            <a href="${pdfUrl}" download class="btn btn-primary rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto">
-                                <i class="fas fa-download"></i> Unduh Berkas Word
-                            </a>
+                            <h5 class="fw-bold text-dark mb-1 text-break">${docTitle}</h5>
+                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1 my-2" style="font-size:0.75rem;">Berkas Microsoft Word (.${(fileExtMatch || 'DOC').toUpperCase()})</span>
+                            <p class="text-muted small mb-4" style="line-height:1.6;">Dokumen mutu ini berformat Microsoft Word. Anda dapat langsung mengunduhnya untuk dibuka dan diedit menggunakan Microsoft Word, Google Docs, atau LibreOffice.</p>
+                            ${allowDl
+                                ? `<a href="${pdfUrl}" download class="btn btn-primary rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-download"></i> Unduh Berkas Word</a>`
+                                : `<a href="${loginUrlWithReturn}" class="btn btn-primary bg-scu-blue border-0 rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-lock"></i> Masuk untuk Mengunduh</a>`
+                            }
                         </div>
                     `;
+                    if (isReviewMode && reviewActionBox) {
+                        reviewActionBox.style.display = 'block';
+                        if (reviewStatusHint) reviewStatusHint.innerHTML = '<strong class="text-info"><i class="fas fa-check-circle me-1"></i> Berkas Word Siap.</strong> Silakan lengkapi keputusan review di bawah.';
+                    }
                 }
 
                 // Render via docx-preview if file is docx and library loaded
@@ -1005,7 +1110,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 });
                                 if (isReviewMode && reviewActionBox) {
                                     reviewActionBox.style.display = 'block';
-                                    if (reviewStatusHint) reviewStatusHint.innerHTML = '<strong class="text-info"><i class="fas fa-check-circle me-1"></i> Spreadsheet Siap.</strong> Silakan lengkapi keputusan review di bawah.';
+                                    if (reviewStatusHint) reviewStatusHint.innerHTML = '<strong class="text-info"><i class="fas fa-check-circle me-1"></i> Dokumen Word Siap.</strong> Silakan lengkapi keputusan review di bawah.';
                                 }
                             }
                         })
@@ -1057,20 +1162,28 @@ document.addEventListener('DOMContentLoaded', function () {
                 function renderExcelFallback(container) {
                     if (loadingIndicator) loadingIndicator.style.display = 'none';
                     if (!container) return;
+                    const allowDl = isUserLoggedIn || canDownload === 1;
+                    const curPath = window.location.pathname + window.location.search;
+                    const loginUrlWithReturn = `${window.LOGIN_URL || '/login'}?return_url=${encodeURIComponent(curPath)}`;
                     container.style.display = 'block';
                     container.innerHTML = `
                         <div class="card border-0 shadow-sm rounded-4 p-4 text-center my-5 mx-auto" style="max-width: 520px; background: #ffffff;">
                             <div class="rounded-circle bg-success bg-opacity-10 text-success mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 64px; height: 64px;">
                                 <i class="fas fa-file-excel fa-2x"></i>
                             </div>
-                            <h5 class="fw-bold text-dark mb-1">${docTitle}</h5>
-                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1 my-2" style="font-size:0.75rem;">Berkas Spreadsheet (.${fileExtMatch.toUpperCase()})</span>
-                            <p class="text-muted small mb-4" style="line-height:1.6;">Dokumen mutu ini berformat Microsoft Excel. Anda dapat langsung mengunduhnya untuk dibuka menggunakan Microsoft Excel, Google Sheets, atau WPS Office.</p>
-                            <a href="${pdfUrl}" download class="btn btn-success rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto">
-                                <i class="fas fa-download"></i> Unduh Berkas Excel
-                            </a>
+                            <h5 class="fw-bold text-dark mb-1 text-break">${docTitle}</h5>
+                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1 my-2" style="font-size:0.75rem;">Berkas Spreadsheet (.${(fileExtMatch || 'XLSX').toUpperCase()})</span>
+                            <p class="text-muted small mb-4" style="line-height:1.6;">Dokumen mutu ini berformat Spreadsheet / Excel. Anda dapat langsung mengunduhnya untuk dibuka menggunakan Microsoft Excel, Google Sheets, atau LibreOffice Calc.</p>
+                            ${allowDl
+                                ? `<a href="${pdfUrl}" download class="btn btn-success rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-download"></i> Unduh Berkas Excel</a>`
+                                : `<a href="${loginUrlWithReturn}" class="btn btn-primary bg-scu-blue border-0 rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-lock"></i> Masuk untuk Mengunduh</a>`
+                            }
                         </div>
                     `;
+                    if (isReviewMode && reviewActionBox) {
+                        reviewActionBox.style.display = 'block';
+                        if (reviewStatusHint) reviewStatusHint.innerHTML = '<strong class="text-info"><i class="fas fa-check-circle me-1"></i> Berkas Spreadsheet Siap.</strong> Silakan lengkapi keputusan review di bawah.';
+                    }
                 }
 
                 if (typeof XLSX !== 'undefined') {
@@ -1179,42 +1292,99 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             if (isPptFile) {
-                if (headerIcon) headerIcon.className = 'fas fa-file-powerpoint fa-lg text-warning';
+                renderGenericDownloadCard({
+                    iconClass: 'fas fa-file-powerpoint text-warning',
+                    accentBg: 'bg-warning bg-opacity-10 text-warning',
+                    badgeBg: 'bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25',
+                    tagText: `Presentasi (.${(fileExtMatch || 'PPT').toUpperCase()})`,
+                    titleText: docTitle,
+                    descText: 'Dokumen mutu ini berupa slide presentasi. Silakan unduh berkas untuk membukanya di Microsoft PowerPoint, LibreOffice Impress, atau Google Slides.',
+                    downloadLabel: 'Unduh Berkas Presentasi'
+                });
+                return;
+            }
+
+            if (isTextFile) {
+                if (headerIcon) headerIcon.className = 'fas fa-file-code fa-lg text-info';
                 if (toolbar) toolbar.style.display = 'none';
-                if (loadingIndicator) loadingIndicator.style.display = 'none';
-                if (totalInfo) totalInfo.textContent = 'Presentasi Microsoft PowerPoint (' + fileExtMatch.toUpperCase() + ')';
+                if (totalInfo) totalInfo.textContent = 'Dokumen Teks / Konfigurasi (' + fileExtMatch.toUpperCase() + ')';
                 const pageCounter = document.getElementById('pdfPageCounterBadge');
-                if (pageCounter) pageCounter.textContent = 'PowerPoint (.pptx)';
+                if (pageCounter) pageCounter.textContent = fileExtMatch.toUpperCase();
+                fetch(pdfUrl)
+                    .then(res => {
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        return res.text();
+                    })
+                    .then(txt => {
+                        if (loadingIndicator) loadingIndicator.style.display = 'none';
+                        if (pagesContainer) {
+                            pagesContainer.style.display = 'block';
+                            const escaped = txt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                            const previewTxt = (!isUserLoggedIn && escaped.length > 2500) ? escaped.slice(0, 2500) + '\n\n... [Terbatas untuk Pratinjau Publik]' : escaped;
+                            pagesContainer.innerHTML = `
+                                <div class="card border-0 shadow-sm rounded-4 mx-auto my-4 overflow-hidden" style="max-width: 900px; width: 95%; background: #ffffff;">
+                                    <div class="px-4 py-3 border-bottom bg-light d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                                        <span class="fw-bold text-dark small"><i class="fas fa-file-code text-primary me-1.5"></i>${docTitle}</span>
+                                        <span class="badge bg-dark text-white rounded-pill px-2.5 py-1" style="font-size:0.7rem;">${fileExtMatch.toUpperCase()}</span>
+                                    </div>
+                                    <pre class="p-4 m-0 small text-dark" style="white-space: pre-wrap; word-break: break-word; max-height: 68vh; overflow: auto; font-family: Consolas, monospace; font-size: 0.84rem; line-height: 1.55;">${previewTxt}</pre>
+                                </div>
+                            `;
+                        }
+                        if (isReviewMode && reviewActionBox) {
+                            reviewActionBox.style.display = 'block';
+                            if (reviewStatusHint) reviewStatusHint.innerHTML = '<strong class="text-info"><i class="fas fa-check-circle me-1"></i> Dokumen Teks Siap.</strong> Silakan lengkapi keputusan review di bawah.';
+                        }
+                    })
+                    .catch(() => {
+                        renderGenericDownloadCard({
+                            iconClass: 'fas fa-file-code text-dark',
+                            accentBg: 'bg-secondary bg-opacity-10 text-dark',
+                            badgeBg: 'bg-secondary bg-opacity-10 text-dark border',
+                            tagText: `Berkas Teks (.${fileExtMatch.toUpperCase()})`,
+                            titleText: docTitle,
+                            descText: 'Silakan unduh berkas untuk melihat isi dokumen teks ini.',
+                            downloadLabel: 'Unduh Berkas'
+                        });
+                    });
+                return;
+            }
 
-                if (accessBadge) {
-                    accessBadge.className = 'badge bg-warning bg-opacity-90 text-white rounded-pill px-2.5 py-1 fw-bold';
-                    accessBadge.innerHTML = '<i class="fas fa-file-powerpoint me-1"></i> Berkas PPT';
+            if (isOtherNonPdf) {
+                const extUp = fileExtMatch.toUpperCase();
+                let cardIcon = 'fas fa-file-lines text-secondary';
+                let cardBg = 'bg-secondary bg-opacity-10 text-secondary';
+                let tagPrefix = 'Berkas';
+                let appHint = 'aplikasi yang sesuai pada perangkat Anda';
+                if (isArchiveExt) {
+                    cardIcon = 'fas fa-file-zipper text-secondary';
+                    tagPrefix = 'Arsip';
+                    appHint = 'WinRAR, 7-Zip, atau pengelola arsip ZIP';
+                } else if (['odt', 'rtf'].includes(fileExtMatch)) {
+                    cardIcon = 'fas fa-file-word text-primary';
+                    cardBg = 'bg-primary bg-opacity-10 text-primary';
+                    tagPrefix = 'Dokumen';
+                    appHint = 'LibreOffice Writer, Microsoft Word, atau Google Docs';
+                } else if (fileExtMatch === 'ods') {
+                    cardIcon = 'fas fa-file-excel text-success';
+                    cardBg = 'bg-success bg-opacity-10 text-success';
+                    tagPrefix = 'Spreadsheet';
+                    appHint = 'LibreOffice Calc atau Microsoft Excel';
+                } else if (fileExtMatch === 'odp') {
+                    cardIcon = 'fas fa-file-powerpoint text-warning';
+                    cardBg = 'bg-warning bg-opacity-10 text-warning';
+                    tagPrefix = 'Presentasi';
+                    appHint = 'LibreOffice Impress atau Microsoft PowerPoint';
                 }
-
-                if (downloadContainer) {
-                    downloadContainer.innerHTML = `
-                        <a href="${pdfUrl}" target="_blank" download class="btn btn-sm btn-warning rounded-pill px-3 shadow-sm text-white">
-                            <i class="fas fa-download me-1"></i> Unduh Berkas PPT
-                        </a>
-                    `;
-                }
-
-                if (pagesContainer) {
-                    pagesContainer.style.display = 'block';
-                    pagesContainer.innerHTML = `
-                        <div class="card border-0 shadow-sm rounded-4 p-4 text-center my-5 mx-auto" style="max-width: 520px; background: #ffffff;">
-                            <div class="rounded-circle bg-warning bg-opacity-10 text-warning mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 64px; height: 64px;">
-                                <i class="fas fa-file-powerpoint fa-2x"></i>
-                            </div>
-                            <h5 class="fw-bold text-dark mb-1">${docTitle}</h5>
-                            <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 rounded-pill px-3 py-1 my-2" style="font-size:0.75rem;">Berkas Microsoft PowerPoint (.${fileExtMatch.toUpperCase()})</span>
-                            <p class="text-muted small mb-4" style="line-height:1.6;">Dokumen mutu ini berupa slide presentasi. Silakan unduh berkas untuk membukanya di Microsoft PowerPoint atau Google Slides.</p>
-                            <a href="${pdfUrl}" download class="btn btn-warning text-white rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto">
-                                <i class="fas fa-download"></i> Unduh Berkas PPT
-                            </a>
-                        </div>
-                    `;
-                }
+                renderGenericDownloadCard({
+                    iconClass: cardIcon,
+                    accentBg: cardBg,
+                    badgeBg: `${cardBg} border`,
+                    tagText: `${tagPrefix} (.${extUp})`,
+                    titleText: docTitle,
+                    descText: `Berkas ini berformat ${extUp} (non-PDF) dan siap diunduh untuk dibuka menggunakan ${appHint}.`,
+                    downloadLabel: `Unduh Berkas ${extUp}`
+                });
                 return;
             }
 
@@ -1270,21 +1440,55 @@ document.addEventListener('DOMContentLoaded', function () {
                     renderImageDirectPreview(pdfUrl, docTitle);
                 };
                 testImg.onerror = function() {
-                    if (loadingIndicator) loadingIndicator.style.display = 'none';
-                    if (pagesContainer) {
-                        pagesContainer.innerHTML = `
-                            <div class="card border-0 shadow-sm rounded-4 p-4 text-center my-5 mx-auto" style="max-width: 520px; background: #ffffff;">
-                                <div class="rounded-circle bg-secondary bg-opacity-10 text-secondary mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 64px; height: 64px;">
-                                    <i class="fas fa-file-arrow-down fa-2x"></i>
-                                </div>
-                                <h5 class="fw-bold text-dark mb-1">${docTitle}</h5>
-                                <p class="text-muted small mb-3" style="line-height:1.6;">Berkas ini tidak dapat dipratinjau langsung di peramban (format non-PDF atau berkas unduhan langsung). Silakan unduh berkas untuk melihat isinya.</p>
-                                <a href="${pdfUrl}" download class="btn btn-primary rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto">
-                                    <i class="fas fa-download"></i> Unduh Berkas Dokumen
-                                </a>
-                            </div>
-                        `;
-                    }
+                    fetch(pdfUrl, { headers: { Range: 'bytes=0-1023' } })
+                        .then(r => r.text())
+                        .then(snippet => {
+                            const lower = (snippet || '').toLowerCase();
+                            if (lower.includes('google drive - can') || lower.includes('virus scan warning') || lower.includes('infected file') || lower.includes('<title>google drive')) {
+                                if (loadingIndicator) loadingIndicator.style.display = 'none';
+                                if (pagesContainer) {
+                                    pagesContainer.style.display = 'block';
+                                    pagesContainer.innerHTML = `
+                                        <div class="card border-0 shadow-sm rounded-4 p-4 text-center my-5 mx-auto" style="max-width: 560px; background: #ffffff;">
+                                            <div class="rounded-circle bg-warning bg-opacity-10 text-warning mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 64px; height: 64px;">
+                                                <i class="fas fa-triangle-exclamation fa-2x"></i>
+                                            </div>
+                                            <h5 class="fw-bold text-dark mb-1 text-break">${docTitle}</h5>
+                                            <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 rounded-pill px-3 py-1 my-2" style="font-size:0.75rem;">Lampiran Impor Terbatas (Izin Akses Google Drive)</span>
+                                            <p class="text-muted small mb-3" style="line-height:1.6;">Berkas ini merupakan hasil impor otomatis yang dibatasi izin unduh atau terdeteksi sebagai halaman peringatan Google Drive asli oleh sumber sebelumnya. Unit pengunggah disarankan mengganti dengan berkas asli atau tautan Google Drive yang dapat diakses publik.</p>
+                                            <a href="${pdfUrl}" download class="btn btn-outline-secondary rounded-pill px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2 justify-content-center mx-auto">
+                                                <i class="fas fa-download"></i> Unduh Berkas Mentah
+                                            </a>
+                                        </div>
+                                    `;
+                                }
+                                if (isReviewMode && reviewActionBox) {
+                                    reviewActionBox.style.display = 'block';
+                                    if (reviewStatusHint) reviewStatusHint.innerHTML = '<strong class="text-warning"><i class="fas fa-triangle-exclamation me-1"></i> Berkas Tidak Terbaca sebagai PDF.</strong> Anda dapat meminta unit memperbaiki lampiran di bawah.';
+                                }
+                            } else {
+                                renderGenericDownloadCard({
+                                    iconClass: 'fas fa-file-arrow-down text-secondary',
+                                    accentBg: 'bg-secondary bg-opacity-10 text-secondary',
+                                    badgeBg: 'bg-secondary bg-opacity-10 text-secondary border',
+                                    tagText: fileExtMatch ? `Format .${fileExtMatch.toUpperCase()}` : 'Berkas Unduhan',
+                                    titleText: docTitle,
+                                    descText: 'Berkas ini tidak dapat dipratinjau langsung di peramban (format non-PDF atau berkas unduhan langsung). Silakan unduh berkas untuk melihat isinya.',
+                                    downloadLabel: 'Unduh Berkas Dokumen'
+                                });
+                            }
+                        })
+                        .catch(() => {
+                            renderGenericDownloadCard({
+                                iconClass: 'fas fa-file-arrow-down text-secondary',
+                                accentBg: 'bg-secondary bg-opacity-10 text-secondary',
+                                badgeBg: 'bg-secondary bg-opacity-10 text-secondary border',
+                                tagText: 'Berkas Unduhan',
+                                titleText: docTitle,
+                                descText: 'Berkas ini tidak dapat dipratinjau langsung di peramban. Silakan unduh berkas untuk melihat isinya.',
+                                downloadLabel: 'Unduh Berkas Dokumen'
+                            });
+                        });
                 };
                 testImg.src = pdfUrl;
             });
@@ -1298,6 +1502,7 @@ document.addEventListener('DOMContentLoaded', function () {
             currentRenderTaskId++; // Cancel any running page renders
             window._currentPdfIsReviewMode = false;
 
+            const pagesContainer = document.getElementById('pdfPagesContainer');
             const activeVideo = pagesContainer ? pagesContainer.querySelector('video') : null;
             if (activeVideo) {
                 try {
@@ -1306,7 +1511,6 @@ document.addEventListener('DOMContentLoaded', function () {
                     activeVideo.load();
                 } catch(e) {}
             }
-            const pagesContainer = document.getElementById('pdfPagesContainer');
             if (pagesContainer) {
                 pagesContainer.innerHTML = '';
                 pagesContainer.style.background = '';

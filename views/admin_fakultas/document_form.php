@@ -377,37 +377,14 @@ $siklusDefinitions = [
                                                     : (!empty($doc['sub_bidang_id']) ? [(int)$doc['sub_bidang_id']] : []);
                                                 if (!is_array($fSubIds)) $fSubIds = [];
                                                 $fSize = !empty($f['file_size']) ? (is_numeric($f['file_size']) ? number_format($f['file_size']/1024, 1).' KB' : $f['file_size']) : 'Berkas';
-                                                $fExt = strtolower(pathinfo($f['file_name'] ?? '', PATHINFO_EXTENSION));
-                                                $isImg = in_array($fExt, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg']);
-                                                $isDoc = in_array($fExt, ['doc', 'docx']);
-                                                $isXls = in_array($fExt, ['xls', 'xlsx', 'csv']);
-                                                $isPpt = in_array($fExt, ['ppt', 'pptx']);
-                                                $isVid = in_array($fExt, ['mp4', 'mkv', 'mov', 'webm', 'avi', 'm4a']);
-                                                
-                                                $fIcon = 'fa-file-pdf';
-                                                $fBg = 'bg-danger bg-opacity-10 text-danger';
-                                                if ($isImg) {
-                                                    $fIcon = 'fa-file-image';
-                                                    $fBg = 'bg-warning bg-opacity-10 text-warning';
-                                                } elseif ($isDoc) {
-                                                    $fIcon = 'fa-file-word';
-                                                    $fBg = 'bg-primary bg-opacity-10 text-primary';
-                                                } elseif ($isXls) {
-                                                    $fIcon = 'fa-file-excel';
-                                                    $fBg = 'bg-success bg-opacity-10 text-success';
-                                                } elseif ($isPpt) {
-                                                    $fIcon = 'fa-file-powerpoint';
-                                                    $fBg = 'bg-warning bg-opacity-10 text-warning';
-                                                } elseif ($isVid) {
-                                                    $fIcon = 'fa-file-video';
-                                                    $fBg = 'bg-primary bg-opacity-10 text-purple';
-                                                }
+                                                $fExt = strtolower($f['file_extension'] ?? pathinfo($f['file_name'] ?? '', PATHINFO_EXTENSION));
+                                                $fMeta = get_portal_file_meta($f['file_path'] ?? '', $fExt, $f['file_category'] ?? '');
                                             ?>
                                                 <div class="card p-3.5 bg-white border rounded-4 shadow-2xs existing-file-item transition-all" id="existingFileRow_<?= $f['id'] ?>">
                                                     <div class="d-flex align-items-center justify-content-between pb-2.5 border-bottom gap-2 transition-all" id="existingFileHeader_<?= $f['id'] ?>">
                                                         <div class="d-flex align-items-center gap-2.5 text-truncate" style="min-width: 0;">
-                                                            <div class="p-2 rounded-3 <?= $fBg ?> flex-shrink-0 d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
-                                                                <i class="fas <?= $fIcon ?> fa-lg"></i>
+                                                            <div class="p-2 rounded-3 flex-shrink-0 d-flex align-items-center justify-content-center" style="<?= $fMeta['badge_style'] ?> width: 38px; height: 38px;">
+                                                                <i class="<?= $fMeta['icon'] ?> <?= $fMeta['color_class'] ?> fa-lg"></i>
                                                             </div>
                                                             <div class="text-truncate">
                                                                 <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -416,6 +393,9 @@ $siklusDefinitions = [
                                                                         <i class="fas fa-trash-can me-1"></i>Akan Dihapus
                                                                     </span>
                                                                 </div>
+                                                                <span class="badge rounded-pill mt-0.5 me-1 fw-bold" style="<?= $fMeta['badge_style'] ?> font-size: 0.68rem;">
+                                                                    <?= htmlspecialchars($fMeta['tag']) ?>
+                                                                </span>
                                                                 <span class="badge bg-light text-muted border mt-0.5" style="font-size: 0.72rem;">
                                                                     <?= $fSize ?>
                                                                 </span>
@@ -508,11 +488,12 @@ $siklusDefinitions = [
                                         <div class="fw-bold text-dark mb-2 small">Pilih Berkas Dokumen &amp; Lampiran</div>
                                         <div class="d-flex justify-content-center gap-1.5 flex-wrap my-2.5">
                                             <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 px-2 py-0.5" style="font-size: 0.7rem;"><i class="fas fa-file-pdf me-0.5"></i> PDF</span>
-                                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-0.5" style="font-size: 0.7rem;"><i class="fas fa-file-word me-0.5"></i> DOCX</span>
+                                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-0.5" style="font-size: 0.7rem;"><i class="fas fa-file-word me-0.5"></i> DOCX / ODT</span>
                                             <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-0.5" style="font-size: 0.7rem;"><i class="fas fa-file-excel me-0.5"></i> XLSX</span>
-                                            <span class="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-0.5" style="font-size: 0.7rem;">Maks 25 MB</span>
+                                            <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 px-2 py-0.5" style="font-size: 0.7rem;"><i class="fas fa-file-powerpoint me-0.5"></i> PPTX</span>
+                                            <span class="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-0.5" style="font-size: 0.7rem;">Semua Format Aman &bull; Maks 25 MB</span>
                                         </div>
-                                        <input type="file" id="single_files" name="files[]" multiple class="d-none" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png,.webp,.mp4,.mkv,.mov,.webm,.avi,.m4a,.zip" onchange="handleSingleFileInput(this)">
+                                        <input type="file" id="single_files" name="files[]" multiple class="d-none" onchange="handleSingleFileInput(this)">
                                         <button type="button" class="btn btn-sm btn-primary rounded-pill px-4 py-2 fw-semibold shadow-xs my-1" style="font-size: 0.8rem;" onclick="event.stopPropagation(); triggerAddMoreSingleFiles()">
                                             <i class="fas fa-plus me-1"></i> Telusuri &amp; Tambah Berkas
                                         </button>
@@ -1000,11 +981,25 @@ function syncSingleInputFiles() {
     input.files = dt.files;
 }
 
+function getUploadFileVisualMeta(fileName, category) {
+    const ext = ((fileName || '').split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const isPhoto = category === 'photo' || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'].includes(ext);
+    if (isPhoto) return { ext: ext || 'img', tag: (ext === 'jpeg' ? 'JPG' : ext).toUpperCase() || 'FOTO', icon: 'fa-file-image text-warning', bg: 'bg-warning bg-opacity-10 text-warning', label: 'Foto / Gambar' };
+    if (['doc', 'docx', 'odt', 'rtf'].includes(ext)) return { ext, tag: ext.toUpperCase(), icon: 'fa-file-word text-primary', bg: 'bg-primary bg-opacity-10 text-primary', label: 'Dokumen ' + ext.toUpperCase() };
+    if (['xls', 'xlsx', 'ods', 'csv'].includes(ext)) return { ext, tag: ext.toUpperCase(), icon: 'fa-file-excel text-success', bg: 'bg-success bg-opacity-10 text-success', label: 'Spreadsheet ' + ext.toUpperCase() };
+    if (['ppt', 'pptx', 'odp'].includes(ext)) return { ext, tag: ext.toUpperCase(), icon: 'fa-file-powerpoint text-warning', bg: 'bg-warning bg-opacity-10 text-warning', label: 'Presentasi ' + ext.toUpperCase() };
+    if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return { ext, tag: ext.toUpperCase(), icon: 'fa-file-zipper text-secondary', bg: 'bg-secondary bg-opacity-10 text-secondary', label: 'Arsip ' + ext.toUpperCase() };
+    if (['mp4', 'mkv', 'mov', 'webm', 'avi', 'm4a', 'mp3', 'wav'].includes(ext)) return { ext, tag: ext.toUpperCase(), icon: 'fa-file-video text-info', bg: 'bg-info bg-opacity-10 text-info', label: 'Media ' + ext.toUpperCase() };
+    if (['txt', 'md', 'json', 'conf', 'sql', 'xml', 'log'].includes(ext)) return { ext, tag: ext.toUpperCase(), icon: 'fa-file-code text-dark', bg: 'bg-secondary bg-opacity-10 text-dark', label: 'Teks ' + ext.toUpperCase() };
+    if (ext === 'pdf') return { ext: 'pdf', tag: 'PDF', icon: 'fa-file-pdf text-danger', bg: 'bg-danger bg-opacity-10 text-danger', label: 'Dokumen PDF' };
+    const safeTag = ext ? ext.toUpperCase() : 'FILE';
+    return { ext: ext || 'file', tag: safeTag, icon: 'fa-file-lines text-secondary', bg: 'bg-secondary bg-opacity-10 text-secondary', label: 'Berkas ' + safeTag };
+}
+
 function triggerAddMoreSingleFiles() {
     const tempInput = document.createElement('input');
     tempInput.type = 'file';
     tempInput.multiple = true;
-    tempInput.accept = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png,.webp,.mp4,.mkv,.mov,.webm,.avi,.m4a,.zip';
     tempInput.onchange = function() {
         if (tempInput.files && tempInput.files.length > 0) {
             const savedState = saveSingleStagedState();
@@ -1051,22 +1046,9 @@ function renderSingleStagedFiles(savedState = []) {
 
     singleStagedFiles.forEach((file, idx) => {
         const st = savedState[idx] || {};
-        const ext = file.name.split('.').pop().toLowerCase();
-        let iconClass = 'fa-file-pdf text-danger';
-        let bgClass = 'bg-danger bg-opacity-10 text-danger';
-        if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'].includes(ext)) {
-            iconClass = 'fa-file-image text-warning';
-            bgClass = 'bg-warning bg-opacity-10 text-warning';
-        } else if (['doc', 'docx'].includes(ext)) {
-            iconClass = 'fa-file-word text-primary';
-            bgClass = 'bg-primary bg-opacity-10 text-primary';
-        } else if (['xls', 'xlsx'].includes(ext)) {
-            iconClass = 'fa-file-excel text-success';
-            bgClass = 'bg-success bg-opacity-10 text-success';
-        } else if (['ppt', 'pptx'].includes(ext)) {
-            iconClass = 'fa-file-powerpoint text-warning';
-            bgClass = 'bg-warning bg-opacity-10 text-warning';
-        }
+        const vMeta = getUploadFileVisualMeta(file.name, file._category);
+        const iconClass = vMeta.icon;
+        const bgClass = vMeta.bg;
 
         const selectedSubs = st.sub_bidang_ids || [];
         const pickerHtml = renderSubStandarPicker(`new_file_sub_bidang[${idx}][]`, selectedSubs, `new_file_${idx}`, curBidangId);
@@ -1086,7 +1068,10 @@ function renderSingleStagedFiles(savedState = []) {
                     </div>
                     <div class="text-truncate">
                         <div class="text-truncate fw-bold text-dark" style="font-size:0.88rem;">${file.name}</div>
-                        <span class="badge bg-light text-muted border mt-0.5" style="font-size: 0.72rem;">${(file.size / (1024*1024)).toFixed(2)} MB</span>
+                        <div class="d-flex align-items-center gap-1.5 mt-0.5">
+                            <span class="badge ${bgClass} border px-1.5 py-0.5 fw-bold" style="font-size: 0.68rem;">${vMeta.tag}</span>
+                            <span class="badge bg-light text-muted border" style="font-size: 0.72rem;">${(file.size / (1024*1024)).toFixed(2)} MB</span>
+                        </div>
                     </div>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-danger py-1 px-3 rounded-pill fw-semibold flex-shrink-0" style="font-size: 0.78rem;" onclick="removeSingleStagedFile(${idx})" title="Batalkan unggah berkas ini">
@@ -1995,9 +1980,7 @@ function triggerAddFolderFiles(idx, folderId, category) {
     tempInput.type = 'file';
     tempInput.multiple = true;
     if (category === 'photo') {
-        tempInput.accept = 'image/*,.jpg,.jpeg,.png,.webp';
-    } else {
-        tempInput.accept = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png,.webp,.mp4,.mkv,.mov,.webm,.avi,.m4a,.zip';
+        tempInput.accept = 'image/*,.jpg,.jpeg,.png,.webp,.gif,.bmp,.svg';
     }
     tempInput.onchange = function() {
         if (tempInput.files && tempInput.files.length > 0) {
@@ -2127,11 +2110,10 @@ function handleSimpleFilesDrop(idx, evt) {
 }
 
 function renderSingleFileItemHtml(idx, file, folderName, cardBidangId) {
-    const ext = (file.name || '').split('.').pop().toLowerCase();
-    const isPhoto = file._category === 'photo' || ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
-    let badgeType = isPhoto ? '<span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-2 py-0.5" style="font-size:0.68rem;"><i class="fas fa-image me-1"></i> Foto / Gambar</span>' : '<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-0.5" style="font-size:0.68rem;"><i class="fas fa-file-lines me-1"></i> Berkas Dokumen</span>';
-    let iconClass = isPhoto ? 'fa-image text-info' : (['doc', 'docx'].includes(ext) ? 'fa-file-word text-primary' : (['xls', 'xlsx'].includes(ext) ? 'fa-file-excel text-success' : 'fa-file-pdf text-danger'));
-    let bgClass = isPhoto ? 'bg-info bg-opacity-10' : (['doc', 'docx'].includes(ext) ? 'bg-primary bg-opacity-10' : (['xls', 'xlsx'].includes(ext) ? 'bg-success bg-opacity-10' : 'bg-danger bg-opacity-10'));
+    const vMeta = getUploadFileVisualMeta(file.name, file._category);
+    const badgeType = `<span class="badge ${vMeta.bg} border px-2 py-0.5 fw-bold" style="font-size:0.68rem;"><i class="fas ${vMeta.icon} me-1"></i> ${vMeta.tag}</span>`;
+    const iconClass = vMeta.icon;
+    const bgClass = vMeta.bg;
     const pickerHtml = renderSubStandarPicker(`docs[${idx}][file_sub_bidang][${file._file_id}][]`, file._sub_bidang_ids || [], `card_${idx}_file_${file._file_id}`, cardBidangId);
 
     return `
@@ -3252,10 +3234,11 @@ function validateGdriveDocInput(input) {
     }
 
     // Jika tautan Google Drive / Docs, cek apakah pola link dokumen terpenuhi
-    if (/(drive|docs)\.google\.com/i.test(val)) {
-        const isDocPattern = /\/(file|document|spreadsheets|presentation|forms|drawings)\/d\/[a-zA-Z0-9_-]+/i.test(val)
-                          || /drive\.google\.com\/open\?id=[a-zA-Z0-9_-]+/i.test(val)
-                          || /drive\.google\.com\/uc\?id=[a-zA-Z0-9_-]+/i.test(val);
+    if (/(drive|docs|drive\.usercontent)\.google\.com/i.test(val)) {
+        const isDocPattern = /(?:\/u\/\d+)?\/(?:file|document|spreadsheets|presentation|forms|drawings)(?:\/u\/\d+)?\/d\/(?:e\/)?[a-zA-Z0-9_-]+/i.test(val)
+                          || /\/forms\/d\/(?:e\/)?[a-zA-Z0-9_-]+/i.test(val)
+                          || /drive\.google\.com\/(?:open|uc)\?(?:[^#]*&)?id=[a-zA-Z0-9_-]+/i.test(val)
+                          || /drive\.usercontent\.google\.com\/download\?(?:[^#]*&)?id=[a-zA-Z0-9_-]+/i.test(val);
         if (!isDocPattern) {
             input.classList.add('is-invalid');
             input.classList.remove('is-valid');

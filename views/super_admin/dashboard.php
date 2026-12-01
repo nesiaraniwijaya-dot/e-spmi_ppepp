@@ -235,22 +235,48 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                     </span>
                                 </td>
                                 <td class="text-center">
-                                    <?php if (!empty($files)): ?>
-                                        <?php $firstF = $files[0]; ?>
-                                        <button type="button" class="btn btn-xs btn-outline-danger rounded-pill px-2.5 py-1 d-inline-flex align-items-center gap-1 shadow-2xs fw-semibold"
-                                                data-bs-toggle="modal" data-bs-target="#dashPdfPreviewModal"
+                                    <?php 
+                                        $udocLinks = parse_external_links($udoc['external_link'] ?? '');
+                                    ?>
+                                    <?php if (!empty($files)): 
+                                        $firstF = $files[0];
+                                        $firstFMeta = get_portal_file_meta($firstF['file_path'] ?? '', $firstF['file_extension'] ?? '', $firstF['file_category'] ?? '');
+                                    ?>
+                                        <button type="button" class="btn btn-xs <?= $firstFMeta['btn_outline_class'] ?> rounded-pill px-2.5 py-1 d-inline-flex align-items-center gap-1 shadow-2xs fw-semibold"
+                                                data-bs-toggle="modal" data-bs-target="#pdfPreviewModal"
                                                 data-pdf-url="<?= base_url($firstF['file_path']) ?>"
+                                                data-file-type="<?= htmlspecialchars($firstFMeta['type']) ?>"
+                                                data-file-ext="<?= htmlspecialchars($firstFMeta['ext']) ?>"
                                                 data-doc-title="<?= htmlspecialchars($firstF['file_name']) ?>"
+                                                data-doc-ta="<?= htmlspecialchars($udoc['tahun_akademik'] ?? '') ?>"
+                                                data-public-limit="0" data-can-download="1" data-can-access="1"
                                                 style="font-size: 0.72rem;">
-                                            <i class="fas fa-file-pdf text-danger"></i> <?= $filesCount > 1 ? $filesCount . ' Berkas' : 'PDF' ?>
+                                            <i class="<?= $firstFMeta['icon'] ?> <?= $firstFMeta['color_class'] ?>"></i> <?= $filesCount > 1 ? $filesCount . ' Berkas' : htmlspecialchars($firstFMeta['tag']) ?>
                                         </button>
-                                    <?php elseif (!empty($udoc['file_path'])): ?>
-                                        <button type="button" class="btn btn-xs btn-outline-danger rounded-pill px-2.5 py-1 d-inline-flex align-items-center gap-1 shadow-2xs fw-semibold"
-                                                data-bs-toggle="modal" data-bs-target="#dashPdfPreviewModal"
+                                    <?php elseif (!empty($udoc['file_path'])): 
+                                        $udMeta = get_portal_file_meta($udoc['file_path']);
+                                    ?>
+                                        <button type="button" class="btn btn-xs <?= $udMeta['btn_outline_class'] ?> rounded-pill px-2.5 py-1 d-inline-flex align-items-center gap-1 shadow-2xs fw-semibold"
+                                                data-bs-toggle="modal" data-bs-target="#pdfPreviewModal"
                                                 data-pdf-url="<?= base_url($udoc['file_path']) ?>"
+                                                data-file-type="<?= htmlspecialchars($udMeta['type']) ?>"
+                                                data-file-ext="<?= htmlspecialchars($udMeta['ext']) ?>"
                                                 data-doc-title="<?= htmlspecialchars($udoc['nama_dokumen']) ?>"
+                                                data-doc-ta="<?= htmlspecialchars($udoc['tahun_akademik'] ?? '') ?>"
+                                                data-public-limit="0" data-can-download="1" data-can-access="1"
                                                 style="font-size: 0.72rem;">
-                                            <i class="fas fa-file-pdf text-danger"></i> PDF
+                                            <i class="<?= $udMeta['icon'] ?> <?= $udMeta['color_class'] ?>"></i> <?= htmlspecialchars($udMeta['tag']) ?>
+                                        </button>
+                                    <?php elseif (!empty($udocLinks)): ?>
+                                        <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-1 d-inline-flex align-items-center gap-1 shadow-2xs fw-semibold"
+                                                data-bs-toggle="modal" data-bs-target="#pdfPreviewModal"
+                                                data-is-link="1"
+                                                data-link-url="<?= htmlspecialchars($udocLinks[0]['url'], ENT_QUOTES) ?>"
+                                                data-doc-title="<?= htmlspecialchars($udoc['nama_dokumen']) ?>"
+                                                data-doc-ta="<?= htmlspecialchars($udoc['tahun_akademik'] ?? '') ?>"
+                                                data-public-limit="0" data-can-download="1" data-can-access="1"
+                                                style="font-size: 0.72rem;">
+                                            <i class="fab fa-google-drive text-primary"></i> <?= count($udocLinks) > 1 ? count($udocLinks) . ' Drive' : 'Drive' ?>
                                         </button>
                                     <?php else: ?>
                                         <span class="text-muted small">-</span>

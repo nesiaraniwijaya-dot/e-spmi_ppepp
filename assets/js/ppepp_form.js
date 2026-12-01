@@ -141,10 +141,18 @@ document.addEventListener('DOMContentLoaded', function () {
         const displayElem = document.getElementById('selectedFileNameDisplay');
         if (displayElem) {
             const sizeInMB = (file.size / (1024 * 1024)).toFixed(2);
+            const ext = ((file.name || '').split('.').pop() || '').toLowerCase();
+            let iconCls = 'fas fa-file-lines text-secondary fa-lg';
+            if (ext === 'pdf') iconCls = 'fas fa-file-pdf text-danger fa-lg';
+            else if (['doc', 'docx', 'odt', 'rtf'].includes(ext)) iconCls = 'fas fa-file-word text-primary fa-lg';
+            else if (['xls', 'xlsx', 'ods', 'csv'].includes(ext)) iconCls = 'fas fa-file-excel text-success fa-lg';
+            else if (['ppt', 'pptx', 'odp'].includes(ext)) iconCls = 'fas fa-file-powerpoint text-warning fa-lg';
+            else if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext)) iconCls = 'fas fa-file-image text-info fa-lg';
+            else if (['zip', 'rar', '7z'].includes(ext)) iconCls = 'fas fa-file-zipper text-secondary fa-lg';
             displayElem.innerHTML = `
                 <div class="alert alert-success d-flex align-items-center justify-content-between p-2 mt-2 mb-0">
                     <div class="d-flex align-items-center gap-2">
-                        <i class="fas fa-file-pdf text-danger fa-lg"></i>
+                        <i class="${iconCls}"></i>
                         <div>
                             <div class="fw-bold small">${file.name}</div>
                             <div class="text-muted" style="font-size: 0.75rem;">${sizeInMB} MB</div>

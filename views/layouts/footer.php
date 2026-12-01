@@ -131,8 +131,17 @@
                     </div>
 
                     <!-- Iframe Container (Google Drive / Cloud Link Documents) -->
-                    <div id="pdfIframeWrap" class="w-100 h-100" style="display:none; min-height:70vh;">
-                        <iframe id="pdfModalIframe" src="" class="w-100 h-100 border-0" allow="autoplay" allowfullscreen style="min-height:70vh;"></iframe>
+                    <div id="pdfIframeWrap" class="w-100 h-100 flex-column" style="display:none; min-height:70vh;">
+                        <div id="pdfIframeHelpBar" class="px-3 py-2 d-flex align-items-center justify-content-between gap-2 flex-wrap border-bottom" style="background: #1E293B; border-color: rgba(255,255,255,0.12) !important; font-size: 0.78rem;">
+                            <div class="text-white-50 d-flex align-items-center gap-1.5">
+                                <i class="fab fa-google-drive text-info"></i>
+                                <span>Pratinjau tautan cloud Google Drive. Jika halaman kosong atau meminta izin akses, buka langsung di tab baru.</span>
+                            </div>
+                            <a id="pdfIframeFallbackLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-info rounded-pill px-2.5 py-1 fw-semibold text-nowrap" style="font-size: 0.74rem;">
+                                <i class="fas fa-arrow-up-right-from-square me-1"></i> Buka di Tab Baru
+                            </a>
+                        </div>
+                        <iframe id="pdfModalIframe" src="" class="w-100 flex-grow-1 border-0" allow="autoplay" allowfullscreen style="min-height:66vh;"></iframe>
                     </div>
 
                     <!-- Fallback Notice jika dokumen tidak memiliki file/link -->

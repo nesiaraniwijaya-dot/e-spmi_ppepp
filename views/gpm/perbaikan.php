@@ -34,7 +34,10 @@ $renderPerbaikanReviewBtn = function($doc, $btnLabel = 'Review & Putuskan') {
     $firstFile = !empty($files) ? $files[0] : null;
     $firstLink = !empty($links) ? $links[0] : null;
     $isFirstLink = !$firstFile && $firstLink;
+    $firstFileMeta = $firstFile ? get_portal_file_meta($firstFile['file_path'] ?? '', $firstFile['file_extension'] ?? '', $firstFile['file_category'] ?? '') : null;
     $previewPdfUrl = $firstFile ? base_url($firstFile['file_path']) : '';
+    $previewFileType = $firstFileMeta ? $firstFileMeta['type'] : '';
+    $previewFileExt = $firstFileMeta ? $firstFileMeta['ext'] : '';
     $previewLinkUrl = $firstLink ? htmlspecialchars($firstLink['url'], ENT_QUOTES) : '';
     $previewDocTitle = $firstFile ? $firstFile['file_name'] : ($firstLink ? $doc['nama_dokumen'] : $doc['nama_dokumen']);
     $previewNarasi = $firstFile ? ($firstFile['narasi'] ?? '') : ($firstLink ? ($firstLink['narasi'] ?? '') : '');
@@ -43,8 +46,14 @@ $renderPerbaikanReviewBtn = function($doc, $btnLabel = 'Review & Putuskan') {
     $allFilesData = [];
     if (!empty($files)) {
         foreach ($files as $fIdx => $f) {
+            $fMeta = get_portal_file_meta($f['file_path'] ?? '', $f['file_extension'] ?? '', $f['file_category'] ?? '');
             $allFilesData[] = [
                 'type' => 'file',
+                'file_type' => $fMeta['type'],
+                'file_ext' => $fMeta['ext'],
+                'file_tag' => $fMeta['tag'],
+                'icon' => $fMeta['icon'],
+                'color_class' => $fMeta['color_class'],
                 'name' => $f['file_name'] ?? 'Berkas ' . ($fIdx + 1),
                 'url' => base_url($f['file_path']),
                 'narasi' => $f['narasi'] ?? '',
@@ -57,6 +66,11 @@ $renderPerbaikanReviewBtn = function($doc, $btnLabel = 'Review & Putuskan') {
         foreach ($links as $lIdx => $l) {
             $allFilesData[] = [
                 'type' => 'link',
+                'file_type' => 'link',
+                'file_ext' => 'link',
+                'file_tag' => 'GDrive',
+                'icon' => 'fab fa-google-drive',
+                'color_class' => 'text-primary',
                 'name' => 'Tautan GDrive ' . ($lIdx + 1),
                 'url' => $l['url'],
                 'narasi' => $l['narasi'] ?? '',
@@ -83,6 +97,8 @@ $renderPerbaikanReviewBtn = function($doc, $btnLabel = 'Review & Putuskan') {
             data-doc-id="<?= $doc['id'] ?>"
             data-doc-title="<?= htmlspecialchars($previewDocTitle, ENT_QUOTES) ?>"
             data-pdf-url="<?= $previewPdfUrl ?>"
+            data-file-type="<?= htmlspecialchars($previewFileType, ENT_QUOTES) ?>"
+            data-file-ext="<?= htmlspecialchars($previewFileExt, ENT_QUOTES) ?>"
             data-is-link="<?= $isFirstLink ? '1' : '0' ?>"
             data-link-url="<?= $previewLinkUrl ?>"
             data-doc-narasi="<?= htmlspecialchars($previewNarasi, ENT_QUOTES) ?>"
@@ -96,6 +112,60 @@ $renderPerbaikanReviewBtn = function($doc, $btnLabel = 'Review & Putuskan') {
         <i class="<?= $btnIcon ?>"></i> <?= htmlspecialchars($effectiveBtnLabel) ?>
     </button>
     <?php
+};
+
+$renderPerbaikanAttachmentCell = function($doc) {
+    $files = $doc['files'] ?? [];
+    $filesCount = count($files);
+    $links = parse_external_links($doc['external_link'] ?? '');
+    if ($filesCount > 0) {
+        $f0 = $files[0];
+        $f0Meta = get_portal_file_meta($f0['file_path'] ?? '', $f0['file_extension'] ?? '', $f0['file_category'] ?? '');
+        $badgeLabel = $filesCount > 1 ? ($filesCount . ' Berkas') : $f0Meta['tag'];
+        ?>
+        <button type="button"
+                class="btn btn-sm btn-light border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1 shadow-2xs text-nowrap"
+                style="font-size: 0.72rem;"
+                data-bs-toggle="modal"
+                data-bs-target="#pdfPreviewModal"
+                data-pdf-url="<?= base_url($f0['file_path']) ?>"
+                data-file-type="<?= htmlspecialchars($f0Meta['type'], ENT_QUOTES) ?>"
+                data-file-ext="<?= htmlspecialchars($f0Meta['ext'], ENT_QUOTES) ?>"
+                data-doc-title="<?= htmlspecialchars($f0['file_name'] ?? $doc['nama_dokumen'], ENT_QUOTES) ?>"
+                data-doc-narasi="<?= htmlspecialchars($f0['narasi'] ?? '', ENT_QUOTES) ?>"
+                data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '', ENT_QUOTES) ?>"
+                data-public-limit="0"
+                data-can-download="1"
+                data-can-access="1"
+                title="Pratinjau <?= htmlspecialchars($f0Meta['label'], ENT_QUOTES) ?>">
+            <i class="<?= $f0Meta['icon'] ?> <?= $f0Meta['color_class'] ?>"></i>
+            <span><?= htmlspecialchars($badgeLabel) ?></span>
+        </button>
+        <?php
+    } elseif (!empty($links)) {
+        $firstUrl = $links[0]['url'];
+        $linkLabel = count($links) > 1 ? (count($links) . ' GDrive') : 'GDrive';
+        ?>
+        <button type="button"
+                class="btn btn-sm btn-light border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1 shadow-2xs text-primary text-nowrap"
+                style="font-size: 0.72rem;"
+                data-bs-toggle="modal"
+                data-bs-target="#pdfPreviewModal"
+                data-is-link="1"
+                data-link-url="<?= htmlspecialchars($firstUrl, ENT_QUOTES) ?>"
+                data-doc-title="<?= htmlspecialchars($doc['nama_dokumen'], ENT_QUOTES) ?>"
+                data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '', ENT_QUOTES) ?>"
+                data-public-limit="0"
+                data-can-download="1"
+                data-can-access="1"
+                title="Pratinjau Tautan Google Drive">
+            <i class="fab fa-google-drive text-success"></i>
+            <span><?= htmlspecialchars($linkLabel) ?></span>
+        </button>
+        <?php
+    } else {
+        echo '<span class="text-muted small fst-italic" style="font-size: 0.75rem;">-</span>';
+    }
 };
 ?>
 
@@ -558,19 +628,7 @@ $renderPerbaikanReviewBtn = function($doc, $btnLabel = 'Review & Putuskan') {
 
                                         <!-- Lampiran -->
                                         <td class="py-3 px-3 text-center" style="border-end: 1px solid #F1F5F9;">
-                                            <?php if ($filesCount > 0): ?>
-                                                <a href="<?= base_url($doc['files'][0]['file_path']) ?>" target="_blank" class="btn btn-sm btn-light border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1 shadow-2xs text-nowrap" style="font-size: 0.72rem;">
-                                                    <i class="fas fa-file-pdf text-danger"></i>
-                                                    <span><?= $filesCount ?> Berkas</span>
-                                                </a>
-                                            <?php elseif ($hasLink): ?>
-                                                <a href="<?= htmlspecialchars(explode("\n", $doc['external_link'])[0]) ?>" target="_blank" class="btn btn-sm btn-light border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1 shadow-2xs text-primary text-nowrap" style="font-size: 0.72rem;">
-                                                    <i class="fab fa-google-drive text-success"></i>
-                                                    <span>GDrive</span>
-                                                </a>
-                                            <?php else: ?>
-                                                <span class="text-muted small">-</span>
-                                            <?php endif; ?>
+                                            <?php $renderPerbaikanAttachmentCell($doc); ?>
                                         </td>
 
                                         <!-- Aksi -->
@@ -979,19 +1037,7 @@ $renderPerbaikanReviewBtn = function($doc, $btnLabel = 'Review & Putuskan') {
                                         </td>
 
                                         <td class="py-3 px-3 text-center" style="border-end: 1px solid #F1F5F9;">
-                                            <?php if ($filesCount > 0): ?>
-                                                <a href="<?= base_url($doc['files'][0]['file_path']) ?>" target="_blank" class="btn btn-sm btn-light border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1 shadow-2xs text-nowrap" style="font-size: 0.72rem;">
-                                                    <i class="fas fa-file-pdf text-danger"></i>
-                                                    <span><?= $filesCount ?> Berkas</span>
-                                                </a>
-                                            <?php elseif ($hasLink): ?>
-                                                <a href="<?= htmlspecialchars(explode("\n", $doc['external_link'])[0]) ?>" target="_blank" class="btn btn-sm btn-light border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1 shadow-2xs text-primary text-nowrap" style="font-size: 0.72rem;">
-                                                    <i class="fab fa-google-drive text-success"></i>
-                                                    <span>GDrive</span>
-                                                </a>
-                                            <?php else: ?>
-                                                <span class="text-muted small">-</span>
-                                            <?php endif; ?>
+                                            <?php $renderPerbaikanAttachmentCell($doc); ?>
                                         </td>
 
                                         <td class="pe-4 py-3 text-center">
@@ -1147,19 +1193,7 @@ $renderPerbaikanReviewBtn = function($doc, $btnLabel = 'Review & Putuskan') {
                                         </td>
 
                                         <td class="py-3 px-2 text-center" style="border-end: 1px solid #F1F5F9;">
-                                            <?php if ($filesCount > 0): ?>
-                                                <a href="<?= base_url($doc['files'][0]['file_path']) ?>" target="_blank" class="btn btn-sm btn-light border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1 shadow-2xs text-nowrap" style="font-size: 0.72rem;">
-                                                    <i class="fas fa-file-pdf text-danger"></i>
-                                                    <span><?= $filesCount ?> Berkas</span>
-                                                </a>
-                                            <?php elseif ($hasLink): ?>
-                                                <a href="<?= htmlspecialchars(explode("\n", $doc['external_link'])[0]) ?>" target="_blank" class="btn btn-sm btn-light border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1 shadow-2xs text-primary text-nowrap" style="font-size: 0.72rem;">
-                                                    <i class="fab fa-google-drive text-success"></i>
-                                                    <span>GDrive</span>
-                                                </a>
-                                            <?php else: ?>
-                                                <span class="text-muted small fst-italic" style="font-size: 0.75rem;">-</span>
-                                            <?php endif; ?>
+                                            <?php $renderPerbaikanAttachmentCell($doc); ?>
                                         </td>
 
                                         <td class="pe-4 py-3 text-center">
@@ -1966,8 +2000,9 @@ document.addEventListener('DOMContentLoaded', function() {
                             <?php if (!empty(trim($rf['narasi'] ?? '')) && trim($rf['narasi']) !== trim($doc['deskripsi'] ?? '')): ?>
                                 <div class="mb-2 p-3 rounded-3 bg-white border border-light-subtle text-secondary shadow-2xs" style="line-height: 1.55;">
                                     <div class="d-flex align-items-center justify-content-between gap-2 mb-1 flex-wrap">
+                                        <?php $rfMeta = get_portal_file_meta($rf['file_path'] ?? '', $rf['file_extension'] ?? '', $rf['file_category'] ?? ''); ?>
                                         <span class="fw-bold text-dark d-flex align-items-center gap-1.5 text-truncate" style="max-width: 450px; font-size: 0.88rem;">
-                                            <i class="<?= ($rf['file_category'] ?? '') === 'photo' ? 'fas fa-image text-info' : 'fas fa-file-pdf text-danger' ?> flex-shrink-0"></i>
+                                            <i class="<?= $rfMeta['icon'] ?> <?= $rfMeta['color_class'] ?> flex-shrink-0"></i>
                                             <span class="text-truncate"><?= htmlspecialchars($rf['file_name']) ?></span>
                                         </span>
                                         <?php if (!empty($rf['folder_name'])): ?>

@@ -50,12 +50,15 @@ if (!empty($documents)):
                                         <?php if (!empty($files)): ?>
                                             <?php if (count($files) === 1): 
                                                 $singleF = $files[0];
+                                                $singleMeta = get_portal_file_meta($singleF['file_path'] ?? '', $singleF['file_extension'] ?? '', $singleF['file_category'] ?? '');
                                             ?>
                                                 <div class="d-inline-flex align-items-center gap-1 flex-wrap">
-                                                    <button type="button" class="btn btn-xs btn-outline-danger rounded-pill px-2.5 py-1 d-inline-flex align-items-center gap-1 shadow-2xs"
+                                                    <button type="button" class="btn btn-xs <?= $singleMeta['btn_outline_class'] ?> rounded-pill px-2.5 py-1 d-inline-flex align-items-center gap-1 shadow-2xs"
                                                             data-bs-toggle="modal" 
                                                             data-bs-target="#pdfPreviewModal" 
                                                             data-pdf-url="<?= base_url($singleF['file_path']) ?>" 
+                                                            data-file-type="<?= htmlspecialchars($singleMeta['type']) ?>"
+                                                            data-file-ext="<?= htmlspecialchars($singleMeta['ext']) ?>"
                                                             data-doc-title="<?= htmlspecialchars($singleF['file_name']) ?>" 
                                                             data-doc-narasi="<?= htmlspecialchars($singleF['narasi'] ?? '') ?>" 
                                                             data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($singleF['sub_bidang_ids'] ?? null)) ?>" 
@@ -63,8 +66,8 @@ if (!empty($documents)):
                                                             data-can-download="1"
                                                             data-can-access="1"
                                                             data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
-                                                            style="font-size: 0.72rem;" title="Pratinjau Berkas">
-                                                        <i class="<?= ($singleF['file_category'] ?? '') === 'photo' ? 'fas fa-image text-info' : 'fas fa-file-pdf' ?>"></i> <?= ($singleF['file_category'] ?? '') === 'photo' ? 'Foto' : 'PDF' ?>
+                                                            style="font-size: 0.72rem;" title="Pratinjau <?= htmlspecialchars($singleMeta['label']) ?>">
+                                                        <i class="<?= $singleMeta['icon'] ?> <?= $singleMeta['color_class'] ?>"></i> <?= htmlspecialchars($singleMeta['tag']) ?>
                                                     </button>
                                                     <?php if (!empty($singleF['folder_name'])): ?>
                                                         <span class="badge rounded-pill shadow-2xs" style="background: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD; font-size: 0.65rem; font-weight: 600;" title="Folder: <?= htmlspecialchars($singleF['folder_name']) ?>">
@@ -80,12 +83,16 @@ if (!empty($documents)):
                                                     </button>
                                                     <ul class="dropdown-menu shadow-lg border-0 p-2 rounded-3" style="min-width: 280px; max-width: 380px; font-size: 0.78rem;">
                                                         <li class="dropdown-header text-muted fw-bold px-2 py-1" style="font-size: 0.68rem;">PILIH BERKAS:</li>
-                                                        <?php foreach ($files as $fItem): ?>
+                                                        <?php foreach ($files as $fItem): 
+                                                            $fMeta = get_portal_file_meta($fItem['file_path'] ?? '', $fItem['file_extension'] ?? '', $fItem['file_category'] ?? '');
+                                                        ?>
                                                             <li class="mb-1">
                                                                 <button type="button" class="dropdown-item p-2 rounded-2 text-wrap text-start border-bottom border-light"
                                                                         data-bs-toggle="modal" 
                                                                         data-bs-target="#pdfPreviewModal" 
                                                                         data-pdf-url="<?= base_url($fItem['file_path']) ?>" 
+                                                                        data-file-type="<?= htmlspecialchars($fMeta['type']) ?>"
+                                                                        data-file-ext="<?= htmlspecialchars($fMeta['ext']) ?>"
                                                                         data-doc-title="<?= htmlspecialchars($fItem['file_name']) ?>"
                                                                         data-doc-narasi="<?= htmlspecialchars($fItem['narasi'] ?? '') ?>"
                                                                         data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($fItem['sub_bidang_ids'] ?? null)) ?>"
@@ -95,14 +102,17 @@ if (!empty($documents)):
                                                                         data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>">
                                                                     <div class="d-flex align-items-center justify-content-between gap-1.5 mb-0.5">
                                                                         <div class="d-flex align-items-center gap-1.5 fw-semibold text-dark text-truncate">
-                                                                            <i class="<?= ($fItem['file_category'] ?? '') === 'photo' ? 'fas fa-image text-info' : 'fas fa-file-pdf text-danger' ?> flex-shrink-0"></i>
-                                                                            <span class="text-truncate" style="max-width: 180px;"><?= htmlspecialchars($fItem['file_name']) ?></span>
+                                                                            <i class="<?= $fMeta['icon'] ?> <?= $fMeta['color_class'] ?> flex-shrink-0"></i>
+                                                                            <span class="text-truncate" style="max-width: 170px;"><?= htmlspecialchars($fItem['file_name']) ?></span>
                                                                         </div>
-                                                                        <?php if (!empty($fItem['folder_name'])): ?>
-                                                                            <span class="badge rounded-pill shadow-2xs flex-shrink-0" style="background: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD; font-size: 0.65rem; font-weight: 600;">
-                                                                                <i class="fas fa-folder me-0.5"></i><?= htmlspecialchars($fItem['folder_name']) ?>
-                                                                            </span>
-                                                                        <?php endif; ?>
+                                                                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                                                            <?php if (!empty($fItem['folder_name'])): ?>
+                                                                                <span class="badge rounded-pill shadow-2xs" style="background: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD; font-size: 0.62rem; font-weight: 600;">
+                                                                                    <i class="fas fa-folder me-0.5"></i><?= htmlspecialchars($fItem['folder_name']) ?>
+                                                                                </span>
+                                                                            <?php endif; ?>
+                                                                            <span class="badge rounded-pill shadow-2xs" style="<?= $fMeta['badge_style'] ?> font-size: 0.62rem; font-weight: 700;"><?= htmlspecialchars($fMeta['tag']) ?></span>
+                                                                        </div>
                                                                     </div>
                                                                 </button>
                                                             </li>
@@ -244,8 +254,14 @@ if (!empty($documents)):
                                     $allFilesData = [];
                                     if (!empty($files)) {
                                         foreach ($files as $fIdx => $f) {
+                                            $fMeta = get_portal_file_meta($f['file_path'] ?? '', $f['file_extension'] ?? '', $f['file_category'] ?? '');
                                             $allFilesData[] = [
                                                 'type' => 'file',
+                                                'file_type' => $fMeta['type'],
+                                                'file_ext' => $fMeta['ext'],
+                                                'file_tag' => $fMeta['tag'],
+                                                'icon' => $fMeta['icon'],
+                                                'color_class' => $fMeta['color_class'],
                                                 'name' => $f['file_name'] ?? 'Berkas ' . ($fIdx + 1),
                                                 'url' => base_url($f['file_path']),
                                                 'narasi' => $f['narasi'] ?? '',
@@ -258,7 +274,12 @@ if (!empty($documents)):
                                         foreach ($links as $lIdx => $l) {
                                             $allFilesData[] = [
                                                 'type' => 'link',
-                                                'name' => 'Tautan GDrive ' . ($lIdx + 1),
+                                                'file_type' => 'link',
+                                                'file_ext' => 'link',
+                                                'file_tag' => 'GDrive',
+                                                'icon' => 'fab fa-google-drive',
+                                                'color_class' => 'text-primary',
+                                                'name' => !empty($l['narasi']) ? $l['narasi'] : ('Tautan GDrive ' . ($lIdx + 1)),
                                                 'url' => $l['url'],
                                                 'narasi' => $l['narasi'] ?? '',
                                                 'standar' => render_sub_standar_badges($l['sub_bidang_ids'] ?? null),
@@ -267,8 +288,11 @@ if (!empty($documents)):
                                         }
                                     }
 
+                                    $firstFileMeta = $firstFile ? get_portal_file_meta($firstFile['file_path'] ?? '', $firstFile['file_extension'] ?? '', $firstFile['file_category'] ?? '') : null;
                                     $isFirstLink = !$firstFile && $firstLink;
                                     $previewPdfUrl = $firstFile ? base_url($firstFile['file_path']) : '';
+                                    $previewFileType = $firstFileMeta ? $firstFileMeta['type'] : '';
+                                    $previewFileExt = $firstFileMeta ? $firstFileMeta['ext'] : '';
                                     $previewLinkUrl = $firstLink ? htmlspecialchars($firstLink['url'], ENT_QUOTES) : '';
                                     $previewDocTitle = $firstFile ? $firstFile['file_name'] : ($firstLink ? $doc['nama_dokumen'] : $doc['nama_dokumen']);
                                     $previewNarasi = $firstFile ? ($firstFile['narasi'] ?? '') : ($firstLink ? ($firstLink['narasi'] ?? '') : '');
@@ -286,6 +310,8 @@ if (!empty($documents)):
                                                     data-doc-id="<?= $doc['id'] ?>"
                                                     data-doc-title="<?= htmlspecialchars($previewDocTitle, ENT_QUOTES) ?>"
                                                     data-pdf-url="<?= $previewPdfUrl ?>"
+                                                    data-file-type="<?= htmlspecialchars($previewFileType, ENT_QUOTES) ?>"
+                                                    data-file-ext="<?= htmlspecialchars($previewFileExt, ENT_QUOTES) ?>"
                                                     data-is-link="<?= $isFirstLink ? '1' : '0' ?>"
                                                     data-link-url="<?= $previewLinkUrl ?>"
                                                     data-doc-narasi="<?= htmlspecialchars($previewNarasi, ENT_QUOTES) ?>"
@@ -309,6 +335,8 @@ if (!empty($documents)):
                                                     data-doc-id="<?= $doc['id'] ?>"
                                                     data-doc-title="<?= htmlspecialchars($previewDocTitle, ENT_QUOTES) ?>"
                                                     data-pdf-url="<?= $previewPdfUrl ?>"
+                                                    data-file-type="<?= htmlspecialchars($previewFileType, ENT_QUOTES) ?>"
+                                                    data-file-ext="<?= htmlspecialchars($previewFileExt, ENT_QUOTES) ?>"
                                                     data-is-link="<?= $isFirstLink ? '1' : '0' ?>"
                                                     data-link-url="<?= $previewLinkUrl ?>"
                                                     data-doc-narasi="<?= htmlspecialchars($previewNarasi, ENT_QUOTES) ?>"
@@ -332,6 +360,8 @@ if (!empty($documents)):
                                                     data-doc-id="<?= $doc['id'] ?>"
                                                     data-doc-title="<?= htmlspecialchars($previewDocTitle, ENT_QUOTES) ?>"
                                                     data-pdf-url="<?= $previewPdfUrl ?>"
+                                                    data-file-type="<?= htmlspecialchars($previewFileType, ENT_QUOTES) ?>"
+                                                    data-file-ext="<?= htmlspecialchars($previewFileExt, ENT_QUOTES) ?>"
                                                     data-is-link="<?= $isFirstLink ? '1' : '0' ?>"
                                                     data-link-url="<?= $previewLinkUrl ?>"
                                                     data-doc-narasi="<?= htmlspecialchars($previewNarasi, ENT_QUOTES) ?>"
@@ -355,6 +385,8 @@ if (!empty($documents)):
                                                     data-doc-id="<?= $doc['id'] ?>"
                                                     data-doc-title="<?= htmlspecialchars($previewDocTitle, ENT_QUOTES) ?>"
                                                     data-pdf-url="<?= $previewPdfUrl ?>"
+                                                    data-file-type="<?= htmlspecialchars($previewFileType, ENT_QUOTES) ?>"
+                                                    data-file-ext="<?= htmlspecialchars($previewFileExt, ENT_QUOTES) ?>"
                                                     data-is-link="<?= $isFirstLink ? '1' : '0' ?>"
                                                     data-link-url="<?= $previewLinkUrl ?>"
                                                     data-doc-narasi="<?= htmlspecialchars($previewNarasi, ENT_QUOTES) ?>"
@@ -393,13 +425,7 @@ if (!empty($documents)):
                 $files = $doc['files'] ?? [];
                 $links = $doc['links'] ?? [];
                 if (!empty($doc['external_link']) && empty($links)) {
-                    $rawLinks = preg_split('/\r\n|\r|\n/', trim($doc['external_link']));
-                    foreach ($rawLinks as $rl) {
-                        $rl = trim($rl);
-                        if (!empty($rl)) {
-                            $links[] = ['url' => $rl, 'narasi' => ''];
-                        }
-                    }
+                    $links = parse_external_links($doc['external_link']);
                 }
             ?>
                 <!-- Modal Detail Dokumen -->
@@ -504,27 +530,31 @@ if (!empty($documents)):
                                             <span class="small fw-bold text-dark text-uppercase d-flex align-items-center gap-2" style="font-size: 0.78rem; letter-spacing: 0.5px;">
                                                 <i class="fas fa-paperclip text-primary"></i> Berkas Lampiran Dokumen (<?= count($files) ?>):
                                             </span>
-                                            <span class="badge bg-secondary bg-opacity-10 text-secondary border px-2.5 py-1 rounded-pill fw-medium" style="font-size: 0.7rem;">PDF Interaktif</span>
+                                            <span class="badge bg-secondary bg-opacity-10 text-secondary border px-2.5 py-1 rounded-pill fw-medium" style="font-size: 0.7rem;">Pratinjau &amp; Unduhan</span>
                                         </div>
                                         <div class="d-flex flex-column gap-3">
                                             <?php foreach ($files as $f): 
                                                 $subBadgesHtml = render_sub_standar_badges($f['sub_bidang_ids'] ?? null);
+                                                $fMeta = get_portal_file_meta($f['file_path'] ?? '', $f['file_extension'] ?? '', $f['file_category'] ?? '');
                                             ?>
                                         <div class="card border rounded-3 p-3.5 bg-white shadow-2xs">
                                             <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
                                                 <div class="d-flex align-items-center gap-3 flex-grow-1 min-w-0 me-sm-3">
-                                                    <div class="p-2.5 rounded-3 bg-danger bg-opacity-10 text-danger flex-shrink-0 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
-                                                        <i class="fas fa-file-pdf fa-xl"></i>
+                                                    <div class="p-2.5 rounded-3 flex-shrink-0 d-flex align-items-center justify-content-center" style="<?= $fMeta['badge_style'] ?> width: 44px; height: 44px;">
+                                                        <i class="<?= $fMeta['icon'] ?> fa-xl"></i>
                                                     </div>
                                                     <div class="flex-grow-1 min-w-0">
                                                         <div class="fw-bold text-dark text-break mb-1" style="font-size: 0.92rem; line-height: 1.45; word-break: break-word;">
                                                             <?= htmlspecialchars($f['file_name']) ?>
                                                         </div>
-                                                        <?php if (!empty($f['file_size'])): ?>
-                                                            <span class="badge bg-light text-muted border px-2 py-0.5 rounded-pill" style="font-size: 0.68rem;">
-                                                                <?= htmlspecialchars($f['file_size']) ?>
-                                                            </span>
-                                                        <?php endif; ?>
+                                                        <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                                                            <span class="badge rounded-pill px-2 py-0.5 fw-bold" style="<?= $fMeta['badge_style'] ?> font-size: 0.66rem;"><?= htmlspecialchars($fMeta['tag']) ?></span>
+                                                            <?php if (!empty($f['file_size'])): ?>
+                                                                <span class="badge bg-light text-muted border px-2 py-0.5 rounded-pill" style="font-size: 0.68rem;">
+                                                                    <?= htmlspecialchars($f['file_size']) ?>
+                                                                </span>
+                                                            <?php endif; ?>
+                                                        </div>
                                                     </div>
                                                 </div>
                                                 <div class="d-flex align-items-center gap-2 flex-shrink-0 align-self-sm-center align-self-end">
@@ -532,6 +562,8 @@ if (!empty($documents)):
                                                                     data-bs-toggle="modal" 
                                                                     data-bs-target="#pdfPreviewModal" 
                                                                     data-pdf-url="<?= base_url($f['file_path']) ?>" 
+                                                                    data-file-type="<?= htmlspecialchars($fMeta['type']) ?>"
+                                                                    data-file-ext="<?= htmlspecialchars($fMeta['ext']) ?>"
                                                                     data-doc-title="<?= htmlspecialchars($f['file_name']) ?>" 
                                                                     data-doc-narasi="<?= htmlspecialchars($f['narasi'] ?? '') ?>" 
                                                                     data-doc-standar="<?= htmlspecialchars($subBadgesHtml) ?>" 
@@ -712,8 +744,9 @@ if (!empty($documents)):
                                     <?php if (!empty(trim($rf['narasi'] ?? '')) && trim($rf['narasi']) !== trim($doc['deskripsi'] ?? '')): ?>
                                         <div class="mb-2 p-3 rounded-3 bg-white border border-light-subtle text-secondary shadow-2xs" style="line-height: 1.55;">
                                             <div class="d-flex align-items-center justify-content-between gap-2 mb-1 flex-wrap">
+                                                <?php $rfMeta = get_portal_file_meta($rf['file_path'] ?? '', $rf['file_extension'] ?? '', $rf['file_category'] ?? ''); ?>
                                                 <span class="fw-bold text-dark d-flex align-items-center gap-1.5 text-truncate" style="max-width: 450px; font-size: 0.88rem;">
-                                                    <i class="<?= ($rf['file_category'] ?? '') === 'photo' ? 'fas fa-image text-info' : 'fas fa-file-pdf text-danger' ?> flex-shrink-0"></i>
+                                                    <i class="<?= $rfMeta['icon'] ?> <?= $rfMeta['color_class'] ?> flex-shrink-0"></i>
                                                     <span class="text-truncate"><?= htmlspecialchars($rf['file_name']) ?></span>
                                                 </span>
                                                 <?php if (!empty($rf['folder_name'])): ?>

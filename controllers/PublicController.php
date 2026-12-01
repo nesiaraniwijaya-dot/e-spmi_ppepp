@@ -129,14 +129,7 @@ class PublicController extends Controller {
         foreach ($documents as &$d) {
             $d['files'] = $filesByDoc[$d['id']] ?? [];
             if (empty($d['files']) && !empty($d['file_path'])) {
-                $d['files'][] = [
-                    'id' => 0,
-                    'document_id' => $d['id'],
-                    'file_name' => $d['nama_dokumen'] . '.' . ($d['file_extension'] ?: 'pdf'),
-                    'file_path' => $d['file_path'],
-                    'file_size' => $d['file_size'] ?? '',
-                    'file_extension' => $d['file_extension'] ?? 'pdf'
-                ];
+                $d['files'][] = build_legacy_file_entry($d);
             }
             $d['files_count'] = count($d['files']);
         }

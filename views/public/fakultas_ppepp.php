@@ -340,8 +340,8 @@ function renderFakultasDocTable(array $docs, string $tableId = ''): void {
                                     <?php if ($filesCount > 1): ?>
                                         <span class="badge badge-file"><i class="fas fa-folder-open me-1"></i> <?= $filesCount ?> Berkas</span>
                                     <?php else: 
-                                        $firstFile = !empty($files) ? $files[0] : ['file_path' => $doc['file_path'], 'file_extension' => $doc['file_extension'] ?? ''];
-                                        $fMeta = get_portal_file_meta($firstFile['file_path'] ?? '', $firstFile['file_extension'] ?? '');
+                                        $firstFile = !empty($files) ? $files[0] : ['file_path' => $doc['file_path'], 'file_extension' => $doc['file_extension'] ?? '', 'file_category' => ''];
+                                        $fMeta = get_portal_file_meta($firstFile['file_path'] ?? '', $firstFile['file_extension'] ?? '', $firstFile['file_category'] ?? '');
                                     ?>
                                         <?php if (!empty($fMeta['badge_style'])): ?>
                                             <span class="badge" style="<?= $fMeta['badge_style'] ?> font-size: 0.72rem;">
@@ -379,7 +379,7 @@ function renderFakultasDocTable(array $docs, string $tableId = ''): void {
                                                     ?>
                                                         <li class="mb-1.5">
                                                             <?php
-                                                            $fMeta = get_portal_file_meta($fItem['file_path'] ?? '', $fItem['file_extension'] ?? '');
+                                                            $fMeta = get_portal_file_meta($fItem['file_path'] ?? '', $fItem['file_extension'] ?? '', $fItem['file_category'] ?? '');
                                                             $fType = $fMeta['type'];
                                                             $fIcon = $fMeta['icon'] . ' ' . $fMeta['color_class'];
                                                             $fTag = $fMeta['tag'];
@@ -417,13 +417,13 @@ function renderFakultasDocTable(array $docs, string $tableId = ''): void {
                                             </div>
                                         <?php else: ?>
                                             <?php 
-                                            $singleFile = !empty($files) ? $files[0] : ['file_path' => $doc['file_path'], 'file_name' => $doc['nama_dokumen'], 'narasi' => '']; 
+                                            $singleFile = !empty($files) ? $files[0] : ['file_path' => $doc['file_path'], 'file_name' => $doc['nama_dokumen'], 'file_extension' => $doc['file_extension'] ?? '', 'file_category' => '', 'narasi' => '']; 
                                             $sLimit = isset($singleFile['is_page_limited']) && (int)$singleFile['is_page_limited'] === 0 ? 0 : (int)($singleFile['public_page_limit'] ?? $doc['public_page_limit'] ?? 1);
                                             $sCanDl = (int)($singleFile['can_download_public'] ?? $doc['can_download_public'] ?? 0);
                                             ?>
                                             <div class="d-inline-flex align-items-center gap-1.5">
                                                 <?php
-                                                $sMeta = get_portal_file_meta($singleFile['file_path'] ?? '', $singleFile['file_extension'] ?? '');
+                                                $sMeta = get_portal_file_meta($singleFile['file_path'] ?? '', $singleFile['file_extension'] ?? '', $singleFile['file_category'] ?? '');
                                                 $sType = $sMeta['type'];
                                                 ?>
                                                 <button type="button" class="btn btn-sm btn-primary rounded-pill shadow-sm px-3" 

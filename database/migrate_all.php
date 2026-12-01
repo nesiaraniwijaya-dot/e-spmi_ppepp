@@ -19,6 +19,7 @@ $steps = [
     'Tabel hak akses menu LPM & akun Admin (tu.lpm@unika.ac.id)'     => __DIR__ . '/migration_lpm_menu_permissions.php',
     'Penambahan kolom icon dan warna pada tabel fakultas'             => __DIR__ . '/migration_fakultas_icon_warna.php',
     'Sinkronisasi branding footer SISTA 2 di landing_settings'        => __DIR__ . '/migrate_footer_sista2.php',
+    'Perbaikan ekstensi berkas non-PDF & pemulihan link GDrive'       => __DIR__ . '/migrate_fix_files_and_links.php',
     'Sinkronisasi 53 pengguna resmi (LPM, GPM, Auditee Dekan/Kaprodi)' => __DIR__ . '/sync_official_users.php',
     'Pembersihan akun dummy lama & transfer dokumen ke akun resmi'     => __DIR__ . '/cleanup_old_dummy_users.php',
     'Pengesahan dokumen lampau & penyiapan antrean reviu 2026/2027'    => __DIR__ . '/approve_historical_documents.php',

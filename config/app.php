@@ -150,7 +150,7 @@ function format_date(?string $date, string $format = 'd M Y'): string {
 }
 
 function format_file_size(mixed $bytes): string {
-    if (empty($bytes)) return 'PDF';
+    if (empty($bytes)) return '-';
     if (!is_numeric($bytes)) return (string)$bytes;
     $bytes = (float)$bytes;
     if ($bytes >= 1048576) {
@@ -272,17 +272,16 @@ function validate_document_external_url(?string $url): ?string {
         return 'Format tautan berkas tidak valid. Harap gunakan URL lengkap (contoh: https://...).';
     }
 
-    // Pengecekan khusus ekosistem Google Drive / Docs
-    if (preg_match('/(drive|docs)\.google\.com/i', $url)) {
+    // Pengecekan khusus ekosistem Google Drive / Docs (mendukung segmen akun /u/0/, Google Forms /d/e/, open?id=, uc?id=)
+    if (preg_match('/(drive|docs|drive\.usercontent)\.google\.com/i', $url)) {
         // Larang keras tautan folder
         if (preg_match('/\/folders\//i', $url) || preg_match('/drive\/.*folders/i', $url)) {
             return 'Tautan berupa FOLDER Google Drive tidak diperbolehkan. Harap buka file dokumen di dalam Google Drive, lalu salin tautan file spesifik tersebut (contoh: https://drive.google.com/file/d/...).';
         }
 
         // Pastikan mengarah ke dokumen/file spesifik
-        $isDocOrFile = preg_match('/\/(file|document|spreadsheets|presentation|forms|drawings)\/d\/[a-zA-Z0-9_-]+/i', $url)
-                    || preg_match('/drive\.google\.com\/open\?id=[a-zA-Z0-9_-]+/i', $url)
-                    || preg_match('/drive\.google\.com\/uc\?id=[a-zA-Z0-9_-]+/i', $url);
+        $isDocOrFile = preg_match('/(?:\/u\/\d+)?\/(file|document|spreadsheets|presentation|forms|drawings)(?:\/u\/\d+)?\/d\/(?:e\/)?[a-zA-Z0-9_-]+/i', $url)
+                    || preg_match('/(?:drive|drive\.usercontent)\.google\.com\/(?:open|uc|download)\?(?:.*&)?id=[a-zA-Z0-9_-]+/i', $url);
 
         if (!$isDocOrFile) {
             return 'Tautan Google Drive harus berupa link dokumen/file langsung (contoh: drive.google.com/file/d/..., docs.google.com/document/d/...), bukan tautan folder atau halaman utama Google Drive.';
@@ -1100,24 +1099,65 @@ function check_academic_year_upload_access(
 
 
 /**
+ * Pengecekan keamanan ekstensi berkas unggahan (izinkan semua format dokumen/media/arsip/data yang aman,
+ * hanya blokir berkas eksekusi server / skrip berbahaya).
+ */
+if (!function_exists('is_allowed_upload_extension')) {
+    function is_allowed_upload_extension(string $ext): bool {
+        $ext = strtolower(trim($ext, ". \t\n\r\0\x0B"));
+        if ($ext === '' || !preg_match('/^[a-z0-9]{1,15}$/', $ext)) {
+            return false;
+        }
+        $blockedExts = [
+            'php', 'phtml', 'php3', 'php4', 'php5', 'php7', 'php8', 'phps', 'phar',
+            'exe', 'bat', 'cmd', 'sh', 'bash', 'ps1', 'vbs', 'vbe', 'msi', 'msp',
+            'dll', 'com', 'scr', 'cpl', 'hta', 'cgi', 'pl', 'py', 'rb', 'jsp', 'asp', 'aspx',
+            'htaccess', 'htpasswd', 'ini', 'config', 'shtml'
+        ];
+        return !in_array($ext, $blockedExts, true);
+    }
+}
+
+/**
  * Metadata format berkas untuk tampilan portal & admin
  */
 if (!function_exists('get_portal_file_meta')) {
-    function get_portal_file_meta(string $path = '', string $extFallback = ''): array {
-        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION) ?: $extFallback);
+    function get_portal_file_meta(string $path = '', string $extFallback = '', string $fileCategory = ''): array {
+        $rawExt = pathinfo(trim($path), PATHINFO_EXTENSION) ?: trim($extFallback);
+        $ext = strtolower(preg_replace('/[^a-z0-9]/i', '', $rawExt));
+
+        if ($fileCategory === 'photo' && ($ext === '' || $ext === 'file')) {
+            $ext = 'webp';
+        }
+
         switch ($ext) {
             case 'docx':
             case 'doc':
                 return [
                     'ext' => $ext,
                     'type' => 'word',
-                    'label' => 'File Word',
+                    'label' => 'File ' . strtoupper($ext),
                     'tag' => strtoupper($ext),
                     'icon' => 'fas fa-file-word',
                     'color_class' => 'text-primary',
+                    'btn_outline_class' => 'btn-outline-primary',
                     'badge_style' => 'background: #EFF6FF; color: #2563EB; border: 1px solid #BFDBFE;',
                     'can_preview' => true,
                     'btn_text' => 'View'
+                ];
+            case 'odt':
+            case 'rtf':
+                return [
+                    'ext' => $ext,
+                    'type' => 'document',
+                    'label' => 'File ' . strtoupper($ext),
+                    'tag' => strtoupper($ext),
+                    'icon' => 'fas fa-file-word',
+                    'color_class' => 'text-primary',
+                    'btn_outline_class' => 'btn-outline-primary',
+                    'badge_style' => 'background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE;',
+                    'can_preview' => false,
+                    'btn_text' => 'Download'
                 ];
             case 'xlsx':
             case 'xls':
@@ -1125,39 +1165,59 @@ if (!function_exists('get_portal_file_meta')) {
                 return [
                     'ext' => $ext,
                     'type' => 'excel',
-                    'label' => 'File Excel',
+                    'label' => 'File ' . strtoupper($ext),
                     'tag' => strtoupper($ext),
                     'icon' => 'fas fa-file-excel',
                     'color_class' => 'text-success',
+                    'btn_outline_class' => 'btn-outline-success',
                     'badge_style' => 'background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0;',
                     'can_preview' => true,
                     'btn_text' => 'View'
                 ];
-            case 'pptx':
-            case 'ppt':
+            case 'ods':
                 return [
                     'ext' => $ext,
-                    'type' => 'ppt',
-                    'label' => 'File PPT',
+                    'type' => 'document',
+                    'label' => 'File ODS',
+                    'tag' => 'ODS',
+                    'icon' => 'fas fa-file-excel',
+                    'color_class' => 'text-success',
+                    'btn_outline_class' => 'btn-outline-success',
+                    'badge_style' => 'background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0;',
+                    'can_preview' => false,
+                    'btn_text' => 'Download'
+                ];
+            case 'pptx':
+            case 'ppt':
+            case 'odp':
+                return [
+                    'ext' => $ext,
+                    'type' => $ext === 'odp' ? 'document' : 'ppt',
+                    'label' => 'File ' . strtoupper($ext),
                     'tag' => strtoupper($ext),
                     'icon' => 'fas fa-file-powerpoint',
                     'color_class' => 'text-warning',
+                    'btn_outline_class' => 'btn-outline-warning',
                     'badge_style' => 'background: #FFF7ED; color: #EA580C; border: 1px solid #FED7AA;',
-                    'can_preview' => true,
-                    'btn_text' => 'View'
+                    'can_preview' => $ext !== 'odp',
+                    'btn_text' => $ext !== 'odp' ? 'View' : 'Download'
                 ];
             case 'jpg':
             case 'jpeg':
             case 'png':
             case 'webp':
             case 'gif':
+            case 'bmp':
+            case 'svg':
+                $imgTag = strtoupper($ext === 'jpeg' ? 'JPG' : $ext);
                 return [
                     'ext' => $ext,
                     'type' => 'image',
-                    'label' => 'Foto ' . strtoupper($ext === 'jpeg' ? 'JPG' : $ext),
+                    'label' => 'Foto ' . $imgTag,
                     'tag' => 'FOTO',
                     'icon' => 'fas fa-file-image',
                     'color_class' => 'text-warning',
+                    'btn_outline_class' => 'btn-outline-warning',
                     'badge_style' => 'background: #FEF3C7; color: #D97706; border: 1px solid #FDE68A;',
                     'can_preview' => true,
                     'btn_text' => 'View'
@@ -1168,30 +1228,108 @@ if (!function_exists('get_portal_file_meta')) {
             case 'webm':
             case 'avi':
             case 'm4a':
+            case 'mp3':
+            case 'wav':
+                $isAudio = in_array($ext, ['m4a', 'mp3', 'wav'], true);
                 return [
                     'ext' => $ext,
                     'type' => 'video',
-                    'label' => 'Video ' . strtoupper($ext === 'm4a' ? 'Audio' : $ext),
+                    'label' => ($isAudio ? 'Audio ' : 'Video ') . strtoupper($ext),
                     'tag' => strtoupper($ext),
-                    'icon' => 'fas fa-file-video',
+                    'icon' => $isAudio ? 'fas fa-file-audio' : 'fas fa-file-video',
                     'color_class' => 'text-purple',
+                    'btn_outline_class' => 'btn-outline-secondary',
                     'badge_style' => 'background: #EDE9FE; color: #7C3AED; border: 1px solid #DDD6FE;',
                     'can_preview' => true,
                     'btn_text' => 'View'
                 ];
-            case 'pdf':
-            default:
+            case 'zip':
+            case 'rar':
+            case '7z':
+            case 'tar':
+            case 'gz':
                 return [
-                    'ext' => $ext ?: 'pdf',
+                    'ext' => $ext,
+                    'type' => 'archive',
+                    'label' => 'Arsip ' . strtoupper($ext),
+                    'tag' => strtoupper($ext),
+                    'icon' => 'fas fa-file-zipper',
+                    'color_class' => 'text-secondary',
+                    'btn_outline_class' => 'btn-outline-secondary',
+                    'badge_style' => 'background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1;',
+                    'can_preview' => false,
+                    'btn_text' => 'Download'
+                ];
+            case 'txt':
+            case 'md':
+            case 'json':
+            case 'conf':
+            case 'sql':
+            case 'xml':
+            case 'log':
+                return [
+                    'ext' => $ext,
+                    'type' => 'text',
+                    'label' => 'File ' . strtoupper($ext),
+                    'tag' => strtoupper($ext),
+                    'icon' => 'fas fa-file-lines',
+                    'color_class' => 'text-info',
+                    'btn_outline_class' => 'btn-outline-info',
+                    'badge_style' => 'background: #ECFEFF; color: #0891B2; border: 1px solid #A5F3FC;',
+                    'can_preview' => true,
+                    'btn_text' => 'View'
+                ];
+            case 'pdf':
+                return [
+                    'ext' => 'pdf',
                     'type' => 'pdf',
                     'label' => 'File PDF',
                     'tag' => 'PDF',
                     'icon' => 'fas fa-file-pdf',
                     'color_class' => 'text-danger',
-                    'badge_style' => '',
+                    'btn_outline_class' => 'btn-outline-danger',
+                    'badge_style' => 'background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA;',
                     'can_preview' => true,
                     'btn_text' => 'View'
                 ];
+            default:
+                $tagUpper = strtoupper($ext ?: ($fileCategory === 'photo' ? 'FOTO' : 'FILE'));
+                return [
+                    'ext' => $ext ?: 'file',
+                    'type' => 'other',
+                    'label' => 'File ' . $tagUpper,
+                    'tag' => $tagUpper,
+                    'icon' => 'fas fa-file',
+                    'color_class' => 'text-secondary',
+                    'btn_outline_class' => 'btn-outline-secondary',
+                    'badge_style' => 'background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1;',
+                    'can_preview' => false,
+                    'btn_text' => 'Download'
+                ];
         }
+    }
+}
+
+/**
+ * Bangun entri berkas fallback dari kolom dokumen legacy tanpa memaksakan ekstensi .pdf.
+ */
+if (!function_exists('build_legacy_file_entry')) {
+    function build_legacy_file_entry(array $doc, bool $useBasenameForName = false): array {
+        $filePath = (string)($doc['file_path'] ?? '');
+        $pathExt = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
+        $ext = strtolower(trim((string)($doc['file_extension'] ?? ''))) ?: $pathExt ?: 'file';
+        $fileName = ($useBasenameForName && $filePath !== '')
+            ? basename($filePath)
+            : (($doc['nama_dokumen'] ?? 'Dokumen') . ($ext !== '' && $ext !== 'file' ? '.' . $ext : ''));
+        return [
+            'id' => 0,
+            'document_id' => $doc['id'] ?? 0,
+            'file_name' => $fileName,
+            'file_path' => $filePath,
+            'file_size' => $doc['file_size'] ?? '',
+            'file_extension' => $ext,
+            'narasi' => '',
+            'sub_bidang_ids' => !empty($doc['sub_bidang_id']) ? [$doc['sub_bidang_id']] : []
+        ];
     }
 }
