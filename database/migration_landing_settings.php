@@ -61,11 +61,12 @@ try {
         'direktori_section_desc' => ['Pilih fakultas di bawah untuk meninjau profil kepemimpinan, sebaran dokumen mutu 5 siklus PPEPP, dan status kepatuhan standar mutu masing-masing prodi.', 'direktori'],
 
         // FOOTER & KONTAK
-        'footer_brand_title' => ['PETRA', 'footer'],
-        'footer_brand_sub' => ['PEmantauan Tahapan PPEPP & Rencana Aksi', 'footer'],
-        'footer_desc' => ['PETRA = PEmantauan Tahapan PPEPP & Rencana Aksi. PETRA adalah Pengawal Mutu dalam Mewujudkan Perbaikan Berkelanjutan.', 'footer'],
+        'footer_brand_title' => ['SISTA 2', 'footer'],
+        'footer_brand_sub' => ['Monitoring dan Implementasi Tahapan PPEPP & Rencana Aksi', 'footer'],
+        'footer_desc' => ['', 'footer'],
         'footer_address' => ['Kampus Bendan Dhuwur, Jl. Pawiyatan Luhur IV/1, Semarang 50234', 'footer'],
         'footer_akreditasi' => ['Terakreditasi UNGGUL • BAN-PT', 'footer'],
+        'footer_siklus_heading' => ['5 Siklus PPEPP SISTA 2', 'footer'],
         'footer_email' => ['lpm@unika.ac.id', 'footer'],
         'footer_phone' => ['(024) 8441555 ext. 1402', 'footer'],
         'footer_website_url' => ['https://www.unika.ac.id', 'footer'],

@@ -651,8 +651,9 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                                 <div class="footer-brand-sub" id="previewFooterSub"><?= htmlspecialchars($settings['footer_brand_sub'] ?? 'Monitoring dan Implementasi Tahapan PPEPP & Rencana Aksi') ?></div>
                                             </div>
                                         </div>
-                                        <p class="footer-desc" id="previewFooterDesc" style="font-size:0.875rem; color:#94A3B8; line-height:1.75; margin-top:0.75rem; max-width:480px;">
-                                            <?= htmlspecialchars($settings['footer_desc'] ?? 'SISTA 2 = Monitoring dan Implementasi Tahapan PPEPP & Rencana Aksi. SISTA 2 adalah Pengawal Mutu dalam Mewujudkan Perbaikan Berkelanjutan.') ?>
+                                        <?php $previewFooterDesc = trim((string)($settings['footer_desc'] ?? '')); ?>
+                                        <p class="footer-desc<?= $previewFooterDesc === '' ? ' d-none' : '' ?>" id="previewFooterDesc" style="font-size:0.875rem; color:#94A3B8; line-height:1.75; margin-top:0.75rem; max-width:480px;">
+                                            <?= htmlspecialchars($previewFooterDesc) ?>
                                         </p>
 
                                         <!-- Real Data Structured Address Box -->
@@ -698,7 +699,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
 
                                     <!-- Kolom 2: 5 Siklus PPEPP Pathway -->
                                     <div class="col-lg-4 col-md-6">
-                                        <h5 class="footer-heading" id="previewFooterSiklusHeading"><?= htmlspecialchars($settings['footer_siklus_heading'] ?? '5 Siklus PPEPP PETRA') ?></h5>
+                                        <h5 class="footer-heading" id="previewFooterSiklusHeading"><?= htmlspecialchars(($settings['footer_siklus_heading'] ?? '') ?: '5 Siklus PPEPP SISTA 2') ?></h5>
                                         <ul class="footer-cycle-list">
                                             <li>
                                                 <div class="footer-cycle-item cycle-p1">
@@ -968,13 +969,13 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                     <div class="row g-3">
                                         <div class="col-md-6">
                                             <div class="mb-3">
-                                                <label class="form-label small fw-bold text-dark">Uraian / Deskripsi Penjaminan Mutu Footer (Kolom 1)</label>
-                                                <textarea name="settings[footer_desc]" id="inputFooterDesc" class="form-control" rows="3" placeholder="Sistem Informasi Manajemen Siklus PPEPP mendukung transparansi penjaminan mutu..."><?= htmlspecialchars($settings['footer_desc'] ?? '') ?></textarea>
+                                                <label class="form-label small fw-bold text-dark">Uraian / Deskripsi Penjaminan Mutu Footer (Kolom 1 — Opsional)</label>
+                                                <textarea name="settings[footer_desc]" id="inputFooterDesc" class="form-control" rows="3" placeholder="Opsional: uraian tambahan tentang penjaminan mutu (kosongkan jika tidak diperlukan)..."><?= htmlspecialchars($settings['footer_desc'] ?? '') ?></textarea>
                                             </div>
 
                                             <div>
                                                 <label class="form-label small fw-bold text-dark">Judul Kolom Alur PPEPP (Kolom 2)</label>
-                                                <input type="text" name="settings[footer_siklus_heading]" id="inputFooterSiklusHeading" class="form-control" value="<?= htmlspecialchars($settings['footer_siklus_heading'] ?? '5 Siklus PPEPP PETRA') ?>" placeholder="5 Siklus PPEPP PETRA">
+                                                <input type="text" name="settings[footer_siklus_heading]" id="inputFooterSiklusHeading" class="form-control" value="<?= htmlspecialchars($settings['footer_siklus_heading'] ?? '5 Siklus PPEPP SISTA 2') ?>" placeholder="5 Siklus PPEPP SISTA 2">
                                                 <div class="form-text small">Judul bagian alur penetapan, pelaksanaan, evaluasi, pengendalian, peningkatan.</div>
                                             </div>
                                         </div>
@@ -1386,7 +1387,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (inputFootBrand && previewFootBrand) inputFootBrand.addEventListener('input', e => previewFootBrand.textContent = e.target.value || 'SISTA 2');
     if (inputFootSub && previewFootSub) inputFootSub.addEventListener('input', e => previewFootSub.textContent = e.target.value || 'Monitoring dan Implementasi Tahapan PPEPP & Rencana Aksi');
-    if (inputFootDesc && previewFootDesc) inputFootDesc.addEventListener('input', e => previewFootDesc.textContent = e.target.value || 'SISTA 2 = Monitoring dan Implementasi Tahapan PPEPP & Rencana Aksi.');
+    if (inputFootDesc && previewFootDesc) inputFootDesc.addEventListener('input', e => {
+        const val = e.target.value.trim();
+        previewFootDesc.textContent = e.target.value;
+        previewFootDesc.classList.toggle('d-none', val === '');
+    });
     if (inputFootAkreditasi && previewFootAkreditasi) inputFootAkreditasi.addEventListener('input', e => previewFootAkreditasi.textContent = e.target.value || 'Terakreditasi UNGGUL • BAN-PT');
     if (inputFootSiklus && previewFootSiklus) inputFootSiklus.addEventListener('input', e => previewFootSiklus.textContent = e.target.value || '5 Siklus PPEPP SISTA 2');
     if (inputFootContactTitle && previewFootContactTitle) inputFootContactTitle.addEventListener('input', e => previewFootContactTitle.textContent = e.target.value || 'Layanan Bantuan LPM');

@@ -247,9 +247,12 @@
                             <div class="footer-brand-sub"><?= htmlspecialchars(get_landing_setting('footer_brand_sub', 'Monitoring dan Implementasi Tahapan PPEPP & Rencana Aksi')) ?></div>
                         </div>
                     </div>
+                    <?php $footerDesc = trim(get_landing_setting('footer_desc', '')); ?>
+                    <?php if ($footerDesc !== ''): ?>
                     <p class="footer-desc">
-                        <?= htmlspecialchars(get_landing_setting('footer_desc', 'SISTA 2 = Monitoring dan Implementasi Tahapan PPEPP & Rencana Aksi. SISTA 2 adalah Pengawal Mutu dalam Mewujudkan Perbaikan Berkelanjutan.')) ?>
+                        <?= htmlspecialchars($footerDesc) ?>
                     </p>
+                    <?php endif; ?>
 
                     <!-- Real Data Structured Address Box -->
                     <?php

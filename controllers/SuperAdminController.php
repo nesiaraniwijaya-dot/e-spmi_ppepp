@@ -2389,6 +2389,9 @@ class SuperAdminController extends Controller {
             redirect('admin/dashboard');
             return;
         }
+        // Pastikan nilai warisan (PETRA/MITRA) di landing_settings tersinkronisasi ke SISTA 2
+        get_landing_settings();
+
         $stmt = $this->db->query("SELECT setting_key, setting_value, setting_group FROM landing_settings");
         $allRows = $stmt->fetchAll();
         
@@ -2515,10 +2518,10 @@ class SuperAdminController extends Controller {
 
             'footer_brand_title' => ['SISTA 2', 'footer'],
             'footer_brand_sub' => ['Monitoring dan Implementasi Tahapan PPEPP & Rencana Aksi', 'footer'],
-            'footer_desc' => ['SISTA 2 = Monitoring dan Implementasi Tahapan PPEPP & Rencana Aksi. SISTA 2 adalah Pengawal Mutu dalam Mewujudkan Perbaikan Berkelanjutan.', 'footer'],
+            'footer_desc' => ['', 'footer'],
             'footer_address' => ['Ruang Lembaga Penjaminan Mutu, Gedung Thomas Aquinas Lantai 5, Kampus Universitas Katolik Soegijapranata, Jalan Pawiyatan Luhur IV/1 Bendan Duwur, Semarang 50234', 'footer'],
             'footer_akreditasi' => ['Terakreditasi UNGGUL • BAN-PT', 'footer'],
-            'footer_siklus_heading' => ['5 Siklus PPEPP PETRA', 'footer'],
+            'footer_siklus_heading' => ['5 Siklus PPEPP SISTA 2', 'footer'],
             'footer_contact_title' => ['Layanan Bantuan LPM', 'footer'],
             'footer_email' => ['lpm@unika.ac.id', 'footer'],
             'footer_phone' => ['024-8441555 Ext 1473', 'footer'],

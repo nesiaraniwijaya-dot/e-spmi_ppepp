@@ -318,6 +318,49 @@ function get_landing_settings(): array {
             $db = Database::getInstance()->getConnection();
             $rows = $db->query("SELECT setting_key, setting_value FROM landing_settings")->fetchAll(PDO::FETCH_KEY_PAIR);
             if (is_array($rows)) {
+                $legacyReplacements = [
+                    'footer_brand_title' => [
+                        'matches' => ['PETRA', 'MITRA'],
+                        'value'   => 'SISTA 2',
+                    ],
+                    'footer_brand_sub' => [
+                        'matches' => ['PEmantauan Tahapan PPEPP & Rencana Aksi'],
+                        'value'   => 'Monitoring dan Implementasi Tahapan PPEPP & Rencana Aksi',
+                    ],
+                    'footer_desc' => [
+                        'matches' => [
+                            'PETRA adalah Pengawal Mutu dalam Mewujudkan Perbaikan Berkelanjutan.',
+                            'PETRA = PEmantauan Tahapan PPEPP & Rencana Aksi. PETRA adalah Pengawal Mutu dalam Mewujudkan Perbaikan Berkelanjutan.',
+                            'MITRA adalah Pengawal Mutu dalam Mewujudkan Perbaikan Berkelanjutan.',
+                            'MITRA = Monitoring dan Implementasi Tahapan PPEPP & Rencana Aksi. MITRA adalah Pengawal Mutu dalam Mewujudkan Perbaikan Berkelanjutan.',
+                            'SISTA 2 = Monitoring dan Implementasi Tahapan PPEPP & Rencana Aksi. SISTA 2 adalah Pengawal Mutu dalam Mewujudkan Perbaikan Berkelanjutan.',
+                        ],
+                        'value'   => '',
+                    ],
+                    'footer_siklus_heading' => [
+                        'matches' => ['5 Siklus PPEPP PETRA', '5 Siklus PPEPP MITRA'],
+                        'value'   => '5 Siklus PPEPP SISTA 2',
+                    ],
+                ];
+
+                $stmtSync = null;
+                foreach ($legacyReplacements as $key => $rule) {
+                    if (array_key_exists($key, $rows)) {
+                        $currentTrimmed = trim((string)$rows[$key]);
+                        if (in_array($currentTrimmed, $rule['matches'], true)) {
+                            $rows[$key] = $rule['value'];
+                            try {
+                                if ($stmtSync === null) {
+                                    $stmtSync = $db->prepare("UPDATE landing_settings SET setting_value = ?, updated_at = NOW() WHERE setting_key = ?");
+                                }
+                                $stmtSync->execute([$rule['value'], $key]);
+                            } catch (\Throwable $syncErr) {
+                                // Abaikan jika DB read-only; nilai yang sudah dinormalisasi tetap dipakai saat render
+                            }
+                        }
+                    }
+                }
+
                 $settingsCache = $rows;
             }
         }
