@@ -1,11 +1,11 @@
 <?php
 /**
- * View: GPM Monitoring Kinerja Prodi & Dekanat
+ * View: GPM Monitoring Kinerja Unit (Dekanat & Prodi Binaan - Setara LPM)
  * SPMI PPEPP UNIKA Soegijapranata
  */
 require_once ROOT_PATH . '/views/layouts/admin_header.php';
 
-function getCycleBadgeHtml(string $cycle, int $count): string {
+function getGpmCycleBadgeHtml(string $cycle, int $count): string {
     $map = [
         'penetapan'   => ['code' => 'P1', 'name' => 'Penetapan'],
         'pelaksanaan' => ['code' => 'P2', 'name' => 'Pelaksanaan'],
@@ -15,41 +15,96 @@ function getCycleBadgeHtml(string $cycle, int $count): string {
     ];
     $info = $map[$cycle] ?? ['code' => strtoupper(substr($cycle, 0, 2)), 'name' => ucfirst($cycle)];
     if ($count > 0) {
-        return '<span class="badge rounded-pill px-2 py-1 shadow-2xs text-white d-inline-flex align-items-center gap-1" style="background:#059669; font-size:0.7rem;" title="' . htmlspecialchars($info['name']) . ': ' . $count . ' Dokumen">' .
+        return '<span class="badge rounded-pill px-2 py-1 shadow-2xs text-white d-inline-flex align-items-center gap-1" style="background:#059669; font-size:0.68rem;" title="' . htmlspecialchars($info['name']) . ': ' . $count . ' Dokumen">' .
                '<i class="fas fa-check-circle"></i> ' . $info['code'] . ' (' . $count . ')</span>';
     } else {
-        return '<span class="badge rounded-pill px-2 py-1 shadow-2xs d-inline-flex align-items-center gap-1" style="background:#FEE2E2; color:#DC2626; border:1px dashed #F87171; font-size:0.7rem;" title="' . htmlspecialchars($info['name']) . ': Belum ada dokumen!">' .
+        return '<span class="badge rounded-pill px-2 py-1 shadow-2xs d-inline-flex align-items-center gap-1" style="background:#FEE2E2; color:#DC2626; border:1px dashed #F87171; font-size:0.68rem;" title="' . htmlspecialchars($info['name']) . ': Belum ada dokumen!">' .
                '<i class="fas fa-circle-exclamation"></i> ' . $info['code'] . ' (0)</span>';
     }
 }
 ?>
 
 <div class="container-fluid p-0">
-    <!-- Header Page & Filter Tahun Akademik -->
+    <!-- Header Page -->
     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-end gap-3 mb-4">
-        <div class="flex-grow-1 min-w-0" style="max-width: 720px;">
+        <div class="flex-grow-1 min-w-0" style="max-width: 780px;">
             <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill small fw-bold mb-2" style="background: #FAF5FF; color: #7C3AED; border: 1px solid #E9D5FF;">
                 <i class="fas fa-award text-purple"></i>
                 <span>Gugus Penjaminan Mutu &bull; <?= htmlspecialchars($fakultas['nama_fakultas']) ?></span>
             </div>
-            <h3 class="fw-bold text-dark-blue mb-1">Monitoring Kinerja Dekanat &amp; Program Studi</h3>
-            <p class="text-muted small mb-0">Evaluasi kepatuhan mutu SPMI PPEPP untuk unit Dekanat dan seluruh Program Studi di bawah naungan Fakultas <?= htmlspecialchars($fakultas['nama_fakultas']) ?>. Rapor kinerja dapat diteruskan resmi ke masing-masing unit.</p>
+            <h3 class="fw-bold text-dark-blue mb-1">Monitoring Kinerja Unit (Dekanat &amp; Program Studi Binaan)</h3>
+            <p class="text-muted small mb-0">Evaluasi kepatuhan dan implementasi siklus mutu SPMI PPEPP khusus untuk Dekanat dan Program Studi di bawah naungan Fakultas <?= htmlspecialchars($fakultas['nama_fakultas']) ?>. Skor dihitung 100% otomatis berbasis data dokumen riil.</p>
         </div>
-        
-        <!-- Filter Tahun Akademik -->
-        <div class="d-flex align-items-center gap-2 flex-shrink-0 bg-white p-2.5 rounded-4 shadow-sm border">
-            <span class="small fw-bold text-dark-blue ps-1 text-nowrap">
-                <i class="far fa-calendar-alt text-primary me-1"></i> Tahun Akademik:
-            </span>
-            <form action="<?= base_url('gpm/monitoring-kinerja') ?>" method="GET" class="d-flex align-items-center gap-2 mb-0">
-                <select name="tahun_akademik" class="form-select form-select-sm rounded-pill fw-semibold border-primary border-opacity-50" onchange="this.form.submit()" style="min-width: 140px;">
-                    <option value="Semua" <?= $tahunAkademik === 'Semua' ? 'selected' : '' ?>>Semua Periode</option>
+
+        <div class="d-flex gap-2 flex-shrink-0">
+            <a href="<?= base_url('gpm/rekapitulasi?tahun_akademik=' . urlencode($currentTa)) ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-2 fw-semibold shadow-2xs d-inline-flex align-items-center gap-1.5">
+                <i class="fas fa-table-list"></i>
+                <span>Rekapitulasi Unit &amp; PPEPP</span>
+            </a>
+        </div>
+    </div>
+
+    <!-- Filter & Kontrol Pencarian (Setara LPM, Terkunci Scope Fakultas GPM) -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white">
+        <form action="<?= base_url('gpm/monitoring-kinerja') ?>" method="GET" class="row g-2 align-items-end">
+            <!-- Scope Fakultas (Locked Info) -->
+            <div class="col-12 col-sm-6 col-md-3">
+                <label class="form-label small fw-bold text-muted mb-1"><i class="fas fa-building-columns me-1"></i> Ruang Lingkup Fakultas</label>
+                <div class="form-control form-control-sm rounded-3 bg-light text-dark fw-semibold text-truncate" title="<?= htmlspecialchars($fakultas['nama_fakultas']) ?>">
+                    <?= htmlspecialchars($fakultas['nama_fakultas']) ?><?= !empty($fakultas['kode_fakultas']) ? ' (' . htmlspecialchars($fakultas['kode_fakultas']) . ')' : '' ?>
+                </div>
+            </div>
+
+            <!-- Filter Tahun Akademik -->
+            <div class="col-12 col-sm-6 col-md-2">
+                <label class="form-label small fw-bold text-muted mb-1"><i class="far fa-calendar-alt me-1"></i> Tahun Akademik</label>
+                <select name="tahun_akademik" class="form-select form-select-sm rounded-3">
+                    <option value="Semua" <?= $currentTa === 'Semua' ? 'selected' : '' ?>>Semua Periode</option>
                     <?php foreach ($academicYears as $ay): ?>
-                        <option value="<?= htmlspecialchars($ay) ?>" <?= $tahunAkademik === $ay ? 'selected' : '' ?>>TA <?= htmlspecialchars($ay) ?></option>
+                        <option value="<?= htmlspecialchars($ay) ?>" <?= $currentTa === $ay ? 'selected' : '' ?>>TA <?= htmlspecialchars($ay) ?></option>
                     <?php endforeach; ?>
                 </select>
-            </form>
-        </div>
+            </div>
+
+            <!-- Filter Tipe Unit -->
+            <div class="col-12 col-sm-6 col-md-2">
+                <label class="form-label small fw-bold text-muted mb-1"><i class="fas fa-layer-group me-1"></i> Satuan Kerja</label>
+                <select name="target_type" class="form-select form-select-sm rounded-3">
+                    <option value="all" <?= $currentType === 'all' ? 'selected' : '' ?>>Semua Unit</option>
+                    <option value="fakultas" <?= $currentType === 'fakultas' ? 'selected' : '' ?>>Dekanat Fakultas</option>
+                    <option value="prodi" <?= $currentType === 'prodi' ? 'selected' : '' ?>>Program Studi</option>
+                </select>
+            </div>
+
+            <!-- Filter Predikat -->
+            <div class="col-12 col-sm-6 col-md-2">
+                <label class="form-label small fw-bold text-muted mb-1"><i class="fas fa-award me-1"></i> Predikat</label>
+                <select name="predikat" class="form-select form-select-sm rounded-3">
+                    <option value="all" <?= $currentPredikat === 'all' ? 'selected' : '' ?>>Semua Predikat</option>
+                    <option value="Sangat Baik" <?= $currentPredikat === 'Sangat Baik' ? 'selected' : '' ?>>Sangat Baik</option>
+                    <option value="Baik" <?= $currentPredikat === 'Baik' ? 'selected' : '' ?>>Baik</option>
+                    <option value="Cukup" <?= $currentPredikat === 'Cukup' ? 'selected' : '' ?>>Cukup</option>
+                    <option value="Perlu Pembinaan" <?= $currentPredikat === 'Perlu Pembinaan' ? 'selected' : '' ?>>Perlu Pembinaan</option>
+                    <option value="Belum Ada Dokumen" <?= $currentPredikat === 'Belum Ada Dokumen' ? 'selected' : '' ?>>Belum Ada Dokumen</option>
+                </select>
+            </div>
+
+            <!-- Input Pencarian -->
+            <div class="col-12 col-sm-12 col-md-3">
+                <label class="form-label small fw-bold text-muted mb-1"><i class="fas fa-search me-1"></i> Cari Nama Unit</label>
+                <div class="input-group input-group-sm">
+                    <input type="text" name="q" class="form-control rounded-start-3" placeholder="Nama Prodi / Dekanat / Pimpinan..." value="<?= htmlspecialchars($currentSearch) ?>">
+                    <button type="submit" class="btn btn-primary rounded-end-3 px-3">
+                        <i class="fas fa-filter"></i>
+                    </button>
+                    <?php if ($currentTa !== 'Semua' || $currentType !== 'all' || $currentPredikat !== 'all' || $currentSearch !== ''): ?>
+                        <a href="<?= base_url('gpm/monitoring-kinerja') ?>" class="btn btn-outline-secondary ms-1 rounded-3" title="Reset Filter">
+                            <i class="fas fa-rotate-left"></i>
+                        </a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </form>
     </div>
 
     <!-- KPI Summary Row -->
@@ -93,7 +148,7 @@ function getCycleBadgeHtml(string $cycle, int $count): string {
                     <div class="min-w-0">
                         <div class="text-muted small" style="font-size: 0.72rem; text-transform: uppercase; font-weight: 700;">Siklus Belum Lengkap</div>
                         <div class="fs-4 fw-bold text-danger"><?= $unitsWithEmptyCycles ?> Unit</div>
-                        <div class="text-muted small" style="font-size: 0.7rem;">Perlu melengkapi dokumen siklus</div>
+                        <div class="text-muted small" style="font-size: 0.7rem;">Ada siklus 0 dokumen</div>
                     </div>
                 </div>
             </div>
@@ -115,316 +170,151 @@ function getCycleBadgeHtml(string $cycle, int $count): string {
         </div>
     </div>
 
-    <!-- Tab Navigation: Dekanat vs Program Studi -->
-    <ul class="nav nav-pills custom-pills mb-4 gap-2" id="kinerjaTab" role="tablist">
-        <li class="nav-item" role="presentation">
-            <button class="nav-link active rounded-pill px-4 py-2.5 fw-bold d-inline-flex align-items-center gap-2 shadow-2xs" 
-                    id="dekanat-tab" data-bs-toggle="pill" data-bs-target="#tab-dekanat" type="button" role="tab">
-                <i class="fas fa-landmark"></i>
-                <span>Tingkat Dekanat (Fakultas)</span>
-                <span class="badge bg-white text-primary rounded-pill px-2 py-0.5" style="font-size:0.68rem;"><?= $fakultasPerf['skor_total'] ?> Poin</span>
-            </button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link rounded-pill px-4 py-2.5 fw-bold d-inline-flex align-items-center gap-2 shadow-2xs" 
-                    id="prodi-tab" data-bs-toggle="pill" data-bs-target="#tab-prodi" type="button" role="tab">
-                <i class="fas fa-graduation-cap"></i>
-                <span>Program Studi (<?= count($prodiPerfs) ?> Prodi)</span>
-            </button>
-        </li>
-    </ul>
-
-    <!-- Tab Contents -->
-    <div class="tab-content" id="kinerjaTabContent">
-        <!-- ========================================== -->
-        <!-- TAB 1: KINERJA DEKANAT (FAKULTAS)          -->
-        <!-- ========================================== -->
-        <div class="tab-pane fade show active" id="tab-dekanat" role="tabpanel">
-            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white mb-4">
-                <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 pb-3 mb-3 border-bottom">
-                    <div>
-                        <div class="d-flex align-items-center gap-2 mb-1">
-                            <span class="badge bg-primary text-white rounded-pill px-2.5 py-1 fw-bold" style="font-size:0.72rem;">
-                                <i class="fas fa-landmark me-1"></i> Dekanat Fakultas
-                            </span>
-                            <?= $fakultasPerf['predikat_badge'] ?>
-                            <?php if ($fakultasPerf['is_forwarded']): ?>
-                                <span class="badge rounded-pill px-2.5 py-1 text-white shadow-2xs" style="background:#059669; font-size:0.72rem;">
-                                    <i class="fas fa-check-circle me-1"></i> Rapor Telah Diteruskan ke Dekanat
-                                </span>
-                            <?php else: ?>
-                                <span class="badge bg-secondary bg-opacity-10 text-secondary border rounded-pill px-2.5 py-1" style="font-size:0.72rem;">
-                                    <i class="fas fa-clock me-1"></i> Rapor Belum Diteruskan
-                                </span>
-                            <?php endif; ?>
-                        </div>
-                        <h4 class="fw-bold text-dark-blue mb-1">Dekanat Fakultas <?= htmlspecialchars($fakultas['nama_fakultas']) ?></h4>
-                        <div class="text-muted small">
-                            <span>Dekan: <strong><?= htmlspecialchars($fakultasPerf['pimpinan_name']) ?></strong></span>
-                            <span class="mx-1">&bull;</span>
-                            <span>Periode: <strong>TA <?= htmlspecialchars($fakultasPerf['tahun_akademik']) ?></strong></span>
-                        </div>
-                    </div>
-
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-2xs"
-                                data-bs-toggle="modal" data-bs-target="#modalEvaluasiGpm"
-                                data-target-type="fakultas"
-                                data-target-id="<?= $fakultasPerf['target_id'] ?>"
-                                data-unit-name="<?= htmlspecialchars($fakultasPerf['unit_name'], ENT_QUOTES) ?>"
-                                data-skor="<?= $fakultasPerf['skor_total'] ?>"
-                                data-predikat="<?= htmlspecialchars($fakultasPerf['predikat'], ENT_QUOTES) ?>"
-                                data-ta="<?= htmlspecialchars($fakultasPerf['tahun_akademik'], ENT_QUOTES) ?>"
-                                data-catatan-gpm="<?= htmlspecialchars($fakultasPerf['catatan_gpm'] ?? '', ENT_QUOTES) ?>"
-                                data-catatan-lpm="<?= htmlspecialchars($fakultasPerf['catatan_lpm'] ?? '', ENT_QUOTES) ?>">
-                            <i class="fas fa-pen-to-square"></i>
-                            <span>Beri Arahan &amp; Teruskan</span>
-                        </button>
-                        <a href="<?= base_url('gpm/monitoring-kinerja/cetak/fakultas/' . $fakultasPerf['target_id'] . '?tahun_akademik=' . urlencode($fakultasPerf['tahun_akademik'])) ?>" 
-                           target="_blank" class="btn btn-primary bg-scu-blue border-0 btn-sm rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-2xs text-white">
-                            <i class="fas fa-file-pdf"></i>
-                            <span>Cetak Softfile Rapor</span>
-                        </a>
-                    </div>
-                </div>
-
-                <div class="row g-4 mb-3">
-                    <!-- Skor Besar & Progress -->
-                    <div class="col-lg-3 col-md-4 text-center border-end">
-                        <div class="p-3">
-                            <div class="text-muted small fw-bold text-uppercase mb-1" style="font-size:0.75rem;">Skor Mutu Dekanat</div>
-                            <div class="display-4 fw-bold text-primary mb-1"><?= $fakultasPerf['skor_total'] ?></div>
-                            <div class="mb-3"><?= $fakultasPerf['predikat_badge'] ?></div>
-                            <div class="text-muted small" style="font-size:0.75rem;">Dihitung dari 4 pilar kepatuhan SPMI PPEPP</div>
-                        </div>
-                    </div>
-
-                    <!-- 4 Pilar Rincian -->
-                    <div class="col-lg-9 col-md-8">
-                        <div class="row g-3">
-                            <div class="col-sm-6">
-                                <div class="p-3 rounded-3 bg-light border h-100">
-                                    <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <span class="small fw-bold text-dark">1. Kelengkapan 5 Siklus PPEPP (35%)</span>
-                                        <span class="fw-bold text-primary"><?= $fakultasPerf['score_pilar1'] ?> Poin</span>
-                                    </div>
-                                    <div class="progress mb-2" style="height:6px;">
-                                        <div class="progress-bar bg-primary" role="progressbar" style="width: <?= $fakultasPerf['score_pilar1'] ?>%"></div>
-                                    </div>
-                                    <div class="d-flex align-items-center gap-1.5 flex-wrap">
-                                        <?php foreach (['penetapan', 'pelaksanaan', 'evaluasi', 'pengendalian', 'peningkatan'] as $cyc): ?>
-                                            <?= getCycleBadgeHtml($cyc, $fakultasPerf['cycle_counts'][$cyc] ?? 0) ?>
-                                        <?php endforeach; ?>
-                                    </div>
-                                    <?php if (!empty($fakultasPerf['siklus_kosong'])): ?>
-                                        <div class="text-danger small mt-2 d-flex align-items-center gap-1" style="font-size:0.72rem;">
-                                            <i class="fas fa-circle-exclamation"></i>
-                                            <span>Siklus Kosong: <?= implode(', ', array_map('ucfirst', $fakultasPerf['siklus_kosong'])) ?></span>
-                                        </div>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-
-                            <div class="col-sm-6">
-                                <div class="p-3 rounded-3 bg-light border h-100">
-                                    <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <span class="small fw-bold text-dark">2. Kualitas &amp; Lolos Review (30%)</span>
-                                        <span class="fw-bold text-success"><?= $fakultasPerf['score_pilar2'] ?> Poin</span>
-                                    </div>
-                                    <div class="progress mb-2" style="height:6px;">
-                                        <div class="progress-bar bg-success" role="progressbar" style="width: <?= $fakultasPerf['score_pilar2'] ?>%"></div>
-                                    </div>
-                                    <div class="small text-muted" style="font-size:0.74rem;">
-                                        <span>Total Dokumen: <strong><?= $fakultasPerf['total_docs'] ?></strong></span> &bull; 
-                                        <span>Disetujui: <strong class="text-success"><?= $fakultasPerf['sesuai_count'] ?></strong></span> &bull;
-                                        <span>Lolos Langsung: <strong><?= $fakultasPerf['first_pass_count'] ?></strong></span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="col-sm-6">
-                                <div class="p-3 rounded-3 bg-light border h-100">
-                                    <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <span class="small fw-bold text-dark">3. Ketuntasan Tindak Lanjut Revisi (20%)</span>
-                                        <span class="fw-bold text-warning-emphasis"><?= $fakultasPerf['score_pilar3'] ?> Poin</span>
-                                    </div>
-                                    <div class="progress mb-2" style="height:6px;">
-                                        <div class="progress-bar bg-warning" role="progressbar" style="width: <?= $fakultasPerf['score_pilar3'] ?>%"></div>
-                                    </div>
-                                    <div class="small text-muted" style="font-size:0.74rem;">
-                                        <span>Revisi Selesai: <strong class="text-success"><?= $fakultasPerf['sudah_diperbaiki_count'] ?></strong></span> &bull;
-                                        <span>Revisi Menunggak: <strong class="text-danger"><?= $fakultasPerf['revisi_macet_count'] ?></strong></span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="col-sm-6">
-                                <div class="p-3 rounded-3 bg-light border h-100">
-                                    <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <span class="small fw-bold text-dark">4. Cakupan Standar Mutu SPMI (15%)</span>
-                                        <span class="fw-bold text-info"><?= $fakultasPerf['score_pilar4'] ?> Poin</span>
-                                    </div>
-                                    <div class="progress mb-2" style="height:6px;">
-                                        <div class="progress-bar bg-info" role="progressbar" style="width: <?= $fakultasPerf['score_pilar4'] ?>%"></div>
-                                    </div>
-                                    <div class="small text-muted" style="font-size:0.74rem;">
-                                        <span>Terisi: <strong><?= $fakultasPerf['distinct_bidang'] ?> / 9 Bidang Standar SPMI</strong></span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Arahan Pembinaan Terlampir -->
-                <?php if (!empty($fakultasPerf['catatan_lpm']) || !empty($fakultasPerf['catatan_gpm'])): ?>
-                    <div class="pt-3 border-top mt-2">
-                        <div class="row g-3">
-                            <?php if (!empty($fakultasPerf['catatan_lpm'])): ?>
-                                <div class="col-md-6">
-                                    <div class="p-3 rounded-3 border border-warning-subtle" style="background:#FFFDF0;">
-                                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
-                                            <span class="badge bg-warning text-dark rounded-pill px-2.5 py-0.5 fw-bold" style="font-size:0.68rem;">
-                                                <i class="fas fa-building-columns me-1"></i> Pesan dari Tim LPM Universitas
-                                            </span>
-                                            <span class="text-muted small" style="font-size:0.7rem;">Khusus GPM</span>
-                                        </div>
-                                        <div class="text-dark small" style="white-space: pre-wrap; line-height:1.5; font-size:0.82rem;">
-                                            <?= nl2br(htmlspecialchars($fakultasPerf['catatan_lpm'])) ?>
-                                        </div>
-                                    </div>
-                                </div>
-                            <?php endif; ?>
-
-                            <?php if (!empty($fakultasPerf['catatan_gpm'])): ?>
-                                <div class="col-md-6">
-                                    <div class="p-3 rounded-3 border border-purple-subtle" style="background:#FAF5FF;">
-                                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
-                                            <span class="badge bg-purple text-white rounded-pill px-2.5 py-0.5 fw-bold" style="font-size:0.68rem;">
-                                                <i class="fas fa-shield-halved me-1"></i> Arahan Pembinaan Resmi GPM Fakultas
-                                            </span>
-                                            <span class="text-muted small" style="font-size:0.7rem;">Diteruskan ke Dekanat</span>
-                                        </div>
-                                        <div class="text-dark small" style="white-space: pre-wrap; line-height:1.5; font-size:0.82rem;">
-                                            <?= nl2br(htmlspecialchars($fakultasPerf['catatan_gpm'])) ?>
-                                        </div>
-                                    </div>
-                                </div>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-                <?php endif; ?>
-            </div>
+    <!-- Tabel Leaderboard & Rapor Kinerja Unit -->
+    <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+        <div class="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="fw-bold mb-0 text-dark-blue">
+                <i class="fas fa-ranking-star text-warning me-2"></i> Peringkat &amp; Rapor Kinerja Mutu Unit Binaan
+            </h5>
+            <span class="badge bg-light text-dark border px-3 py-1.5 rounded-pill small">
+                Menampilkan <?= count($results) ?> Satuan Kerja
+            </span>
         </div>
 
-        <!-- ========================================== -->
-        <!-- TAB 2: KINERJA PROGRAM STUDI               -->
-        <!-- ========================================== -->
-        <div class="tab-pane fade" id="tab-prodi" role="tabpanel">
-            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white mb-4">
-                <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-3">
-                    <div>
-                        <h5 class="fw-bold text-dark-blue mb-1">Pemantauan Kinerja Seluruh Program Studi</h5>
-                        <p class="text-muted small mb-0">Rincian capaian mutu dan pemenuhan siklus PPEPP setiap program studi di Fakultas <?= htmlspecialchars($fakultas['nama_fakultas']) ?>.</p>
-                    </div>
-                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                        <input type="text" class="form-control form-control-sm rounded-pill px-3" id="searchProdiInput" placeholder="Cari nama prodi..." oninput="filterProdiCards()" style="max-width:240px;">
-                    </div>
-                </div>
-
-                <div class="row g-3" id="prodiCardsContainer">
-                    <?php foreach ($prodiPerfs as $p): ?>
-                        <div class="col-lg-6 prodi-card-item" data-name="<?= strtolower(htmlspecialchars($p['unit_name'])) ?>">
-                            <div class="card border rounded-4 p-3.5 h-100 shadow-2xs hover-shadow transition-all" style="background:#FFFFFF;">
-                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2 pb-2 border-bottom">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" style="font-size: 0.85rem;">
+                <thead class="table-light text-muted" style="font-size: 0.78rem; text-transform: uppercase;">
+                    <tr>
+                        <th class="ps-4" style="width: 55px;">Rank</th>
+                        <th style="min-width: 220px;">Unit Kerja &amp; Pimpinan</th>
+                        <th style="min-width: 190px;">5 Siklus PPEPP</th>
+                        <th class="text-center" style="width: 115px;">Skor Mutu</th>
+                        <th class="text-center" style="width: 130px;">Predikat</th>
+                        <th class="text-center" style="width: 125px;">Status Rapor</th>
+                        <th style="min-width: 190px;">Catatan LPM / GPM</th>
+                        <th class="text-end pe-4" style="width: 170px;">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($results)): ?>
+                        <tr>
+                            <td colspan="8" class="text-center py-5 text-muted">
+                                <i class="fas fa-inbox fa-3x mb-3 text-secondary opacity-50"></i>
+                                <p class="mb-0 fw-semibold">Tidak ada unit di bawah naungan fakultas ini yang sesuai dengan filter.</p>
+                            </td>
+                        </tr>
+                    <?php else: ?>
+                        <?php foreach ($results as $idx => $p):
+                            $rank = $idx + 1;
+                            $rankBadge = ($rank === 1) ? 'bg-warning text-dark' : (($rank === 2) ? 'bg-secondary text-white' : (($rank === 3) ? 'bg-danger text-white' : 'bg-light text-dark border'));
+                            $isFakultas = ($p['target_type'] === 'fakultas');
+                        ?>
+                        <tr>
+                            <td class="ps-4 fw-bold">
+                                <span class="badge rounded-circle p-2 d-inline-flex align-items-center justify-content-center <?= $rankBadge ?>" style="width: 28px; height: 28px; font-size: 0.75rem;">
+                                    <?= $rank ?>
+                                </span>
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="rounded-3 p-1.5 flex-shrink-0 <?= $isFakultas ? 'bg-primary bg-opacity-10 text-primary' : 'bg-light text-secondary' ?>" style="font-size: 1rem;">
+                                        <i class="fas <?= $isFakultas ? 'fa-building-columns' : 'fa-graduation-cap' ?>"></i>
+                                    </div>
                                     <div class="min-w-0">
-                                        <div class="d-flex align-items-center gap-1.5 flex-wrap mb-1">
-                                            <span class="badge rounded-pill px-2.5 py-0.5 fw-bold" style="background:#E0F2FE; color:#0369A1; font-size:0.68rem;">
-                                                <i class="fas fa-graduation-cap me-1"></i> Prodi
+                                        <div class="fw-bold text-dark-blue">
+                                            <?= htmlspecialchars($p['unit_name']) ?>
+                                            <span class="badge <?= $isFakultas ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-secondary-subtle text-secondary' ?> ms-1" style="font-size: 0.65rem;">
+                                                <?= $isFakultas ? 'Dekanat' : 'Prodi' ?>
                                             </span>
-                                            <?= $p['predikat_badge'] ?>
-                                            <?php if ($p['is_forwarded']): ?>
-                                                <span class="badge rounded-pill px-2 py-0.5 text-white" style="background:#059669; font-size:0.65rem;" title="Rapor telah diteruskan ke prodi">
-                                                    <i class="fas fa-paper-plane me-0.5"></i> Diteruskan
-                                                </span>
-                                            <?php endif; ?>
                                         </div>
-                                        <h6 class="fw-bold text-dark-blue mb-0.5 text-truncate"><?= htmlspecialchars($p['unit_name']) ?></h6>
-                                        <div class="text-muted small" style="font-size:0.72rem;">Kaprodi: <strong><?= htmlspecialchars($p['pimpinan_name']) ?></strong></div>
-                                    </div>
-                                    <div class="text-end flex-shrink-0">
-                                        <div class="fs-4 fw-bold text-primary mb-0"><?= $p['skor_total'] ?></div>
-                                        <div class="text-muted small" style="font-size:0.68rem;">Skor Mutu</div>
-                                    </div>
-                                </div>
-
-                                <!-- 5 Siklus Badges Mini -->
-                                <div class="mb-2">
-                                    <div class="text-muted small fw-semibold mb-1" style="font-size:0.7rem;">Capaian 5 Siklus PPEPP:</div>
-                                    <div class="d-flex align-items-center gap-1 flex-wrap">
-                                        <?php foreach (['penetapan', 'pelaksanaan', 'evaluasi', 'pengendalian', 'peningkatan'] as $cyc): ?>
-                                            <?= getCycleBadgeHtml($cyc, $p['cycle_counts'][$cyc] ?? 0) ?>
-                                        <?php endforeach; ?>
-                                    </div>
-                                    <?php if (!empty($p['siklus_kosong'])): ?>
-                                        <div class="text-danger small mt-1.5 d-flex align-items-center gap-1" style="font-size:0.7rem;">
-                                            <i class="fas fa-circle-exclamation"></i>
-                                            <span>Belum ada dokumen: <strong><?= implode(', ', array_map('ucfirst', $p['siklus_kosong'])) ?></strong></span>
+                                        <div class="text-muted small" style="font-size: 0.72rem;">
+                                            <i class="fas fa-user-tie me-1"></i> <?= htmlspecialchars($p['pimpinan_name']) ?>
                                         </div>
-                                    <?php endif; ?>
-                                </div>
-
-                                <!-- Mini Metrics Breakdown -->
-                                <div class="row g-2 p-2 rounded-3 bg-light small mb-3 text-muted" style="font-size:0.72rem;">
-                                    <div class="col-4">
-                                        <div>Total Dokumen:</div>
-                                        <strong class="text-dark"><?= $p['total_docs'] ?> Berkas</strong>
-                                    </div>
-                                    <div class="col-4">
-                                        <div>Disetujui:</div>
-                                        <strong class="text-success"><?= $p['sesuai_count'] ?> (<?= $p['approval_rate'] ?>%)</strong>
-                                    </div>
-                                    <div class="col-4">
-                                        <div>Revisi Menunggak:</div>
-                                        <strong class="<?= $p['revisi_macet_count'] > 0 ? 'text-danger' : 'text-dark' ?>"><?= $p['revisi_macet_count'] ?></strong>
                                     </div>
                                 </div>
-
-                                <!-- Catatan Terakhir GPM jika ada -->
-                                <?php if (!empty($p['catatan_gpm'])): ?>
-                                    <div class="p-2 rounded-2 border border-purple-subtle small mb-3" style="background:#FAF5FF; font-size:0.75rem;">
-                                        <div class="fw-bold text-purple mb-0.5"><i class="fas fa-comment-dots me-1"></i> Catatan GPM:</div>
-                                        <div class="text-dark text-truncate"><?= htmlspecialchars($p['catatan_gpm']) ?></div>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <?= getGpmCycleBadgeHtml('penetapan', $p['cycle_counts']['penetapan'] ?? 0) ?>
+                                    <?= getGpmCycleBadgeHtml('pelaksanaan', $p['cycle_counts']['pelaksanaan'] ?? 0) ?>
+                                    <?= getGpmCycleBadgeHtml('evaluasi', $p['cycle_counts']['evaluasi'] ?? 0) ?>
+                                    <?= getGpmCycleBadgeHtml('pengendalian', $p['cycle_counts']['pengendalian'] ?? 0) ?>
+                                    <?= getGpmCycleBadgeHtml('peningkatan', $p['cycle_counts']['peningkatan'] ?? 0) ?>
+                                </div>
+                                <?php if (!empty($p['siklus_kosong'])): ?>
+                                    <div class="text-danger small mt-1" style="font-size: 0.68rem;">
+                                        <i class="fas fa-triangle-exclamation"></i> Kosong: <?= implode(', ', array_map('ucfirst', $p['siklus_kosong'])) ?>
                                     </div>
                                 <?php endif; ?>
-
-                                <!-- Actions -->
-                                <div class="d-flex align-items-center justify-content-between gap-2 mt-auto pt-2 border-top">
-                                    <button type="button" class="btn btn-outline-primary btn-xs rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1 shadow-2xs"
-                                            data-bs-toggle="modal" data-bs-target="#modalEvaluasiGpm"
-                                            data-target-type="prodi"
-                                            data-target-id="<?= $p['target_id'] ?>"
+                            </td>
+                            <td class="text-center">
+                                <span class="fs-6 fw-bold text-dark-blue"><?= number_format($p['skor_total'], 1) ?></span>
+                                <div class="text-muted small" style="font-size: 0.65rem;">Total <?= $p['total_docs'] ?> Dok.</div>
+                            </td>
+                            <td class="text-center">
+                                <?= $p['predikat_badge'] ?>
+                            </td>
+                            <td class="text-center">
+                                <?php if ($p['is_forwarded']): ?>
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1" title="Telah diteruskan ke unit">
+                                        <i class="fas fa-check-double me-1"></i> Diteruskan
+                                    </span>
+                                <?php else: ?>
+                                    <span class="badge bg-light text-muted border px-2 py-1" title="Belum diteruskan ke unit">
+                                        <i class="fas fa-clock me-1"></i> Draft GPM
+                                    </span>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <?php if (!empty($p['catatan_lpm'])): ?>
+                                    <div class="small text-truncate text-primary" style="max-width: 195px;" title="Catatan LPM: <?= htmlspecialchars($p['catatan_lpm']) ?>">
+                                        <i class="fas fa-building-columns me-1"></i> <strong>LPM:</strong> <?= htmlspecialchars($p['catatan_lpm']) ?>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if (!empty($p['catatan_gpm'])): ?>
+                                    <div class="small text-truncate text-secondary" style="max-width: 195px;" title="Catatan GPM: <?= htmlspecialchars($p['catatan_gpm']) ?>">
+                                        <i class="fas fa-comment me-1"></i> <strong>GPM:</strong> <?= htmlspecialchars($p['catatan_gpm']) ?>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if (empty($p['catatan_lpm']) && empty($p['catatan_gpm'])): ?>
+                                    <span class="text-muted small fst-italic">- Belum ada catatan -</span>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-end pe-4">
+                                <div class="d-inline-flex align-items-center gap-1.5">
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1 fw-semibold d-inline-flex align-items-center gap-1"
+                                            style="font-size: 0.74rem;"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#modalEvaluasiGpm"
+                                            data-target-type="<?= htmlspecialchars($p['target_type']) ?>"
+                                            data-target-id="<?= (int)$p['target_id'] ?>"
                                             data-unit-name="<?= htmlspecialchars($p['unit_name'], ENT_QUOTES) ?>"
+                                            data-pimpinan-name="<?= htmlspecialchars($p['pimpinan_name'], ENT_QUOTES) ?>"
                                             data-skor="<?= $p['skor_total'] ?>"
                                             data-predikat="<?= htmlspecialchars($p['predikat'], ENT_QUOTES) ?>"
                                             data-ta="<?= htmlspecialchars($p['tahun_akademik'], ENT_QUOTES) ?>"
                                             data-catatan-gpm="<?= htmlspecialchars($p['catatan_gpm'] ?? '', ENT_QUOTES) ?>"
-                                            data-catatan-lpm="<?= htmlspecialchars($p['catatan_lpm'] ?? '', ENT_QUOTES) ?>">
+                                            data-catatan-lpm="<?= htmlspecialchars($p['catatan_lpm'] ?? '', ENT_QUOTES) ?>"
+                                            data-siklus-kosong="<?= htmlspecialchars(implode(', ', array_map('ucfirst', $p['siklus_kosong'] ?? [])), ENT_QUOTES) ?>"
+                                            title="Beri Arahan Pembinaan &amp; Teruskan Rapor">
                                         <i class="fas fa-pen-to-square"></i>
-                                        <span>Arahan &amp; Teruskan</span>
+                                        <span>Arahan</span>
                                     </button>
-
-                                    <a href="<?= base_url('gpm/monitoring-kinerja/cetak/prodi/' . $p['target_id'] . '?tahun_akademik=' . urlencode($p['tahun_akademik'])) ?>" 
-                                       target="_blank" class="btn btn-light border btn-xs rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1 shadow-2xs text-secondary">
-                                        <i class="fas fa-file-pdf text-danger"></i>
-                                        <span>Softfile Rapor</span>
+                                    <a href="<?= base_url('gpm/monitoring-kinerja/cetak/' . $p['target_type'] . '/' . $p['target_id'] . '?tahun_akademik=' . urlencode($p['tahun_akademik'])) ?>"
+                                       target="_blank"
+                                       class="btn btn-sm btn-outline-danger rounded-pill px-2.5 py-1 fw-semibold"
+                                       style="font-size: 0.74rem;"
+                                       title="Cetak / Pratinjau Softfile Rapor PDF">
+                                        <i class="fas fa-print"></i>
                                     </a>
                                 </div>
-                            </div>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-            </div>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
@@ -440,6 +330,9 @@ function getCycleBadgeHtml(string $cycle, int $count): string {
                 <input type="hidden" name="target_id" id="modalTargetId" value="">
                 <input type="hidden" name="tahun_akademik" id="modalTahunAkademik" value="">
                 <input type="hidden" name="action_type" id="modalActionType" value="save">
+                <input type="hidden" name="filter_type" value="<?= htmlspecialchars($currentType) ?>">
+                <input type="hidden" name="filter_predikat" value="<?= htmlspecialchars($currentPredikat) ?>">
+                <input type="hidden" name="filter_q" value="<?= htmlspecialchars($currentSearch) ?>">
 
                 <div class="modal-header border-0 py-3.5 px-4 text-white d-flex align-items-center justify-content-between" style="background: linear-gradient(135deg, #1E3A8A 0%, #3B82F6 100%);">
                     <div class="d-flex align-items-center gap-3">
@@ -460,7 +353,8 @@ function getCycleBadgeHtml(string $cycle, int $count): string {
                         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <div>
                                 <div class="text-muted small" style="font-size:0.72rem; text-transform:uppercase; font-weight:700;">Unit Kerja Sasaran</div>
-                                <h6 class="fw-bold text-dark-blue mb-0" id="modalUnitName">-</h6>
+                                <h6 class="fw-bold text-dark-blue mb-0.5" id="modalUnitName">-</h6>
+                                <div class="text-muted small" id="modalPimpinanText" style="font-size:0.76rem;">-</div>
                             </div>
                             <div class="text-end">
                                 <span class="badge bg-primary text-white rounded-pill px-3 py-1 fw-bold fs-6" id="modalSkorBadge">-</span>
@@ -469,34 +363,40 @@ function getCycleBadgeHtml(string $cycle, int $count): string {
                         </div>
                     </div>
 
-                    <!-- Pesan LPM jika ada -->
+                    <!-- Peringatan Siklus Kosong -->
+                    <div id="modalGpmEmptyAlert" class="alert alert-danger py-2 px-3 small rounded-3 d-none mb-3">
+                        <i class="fas fa-triangle-exclamation me-1"></i> <strong>Siklus Belum Lengkap:</strong>
+                        <span id="modalGpmEmptyCyclesText"></span>. Disarankan memberi arahan pemenuhan dokumen pada siklus tersebut.
+                    </div>
+
+                    <!-- Pesan LPM jika sudah ada -->
                     <div id="modalLpmBoxWrap" class="mb-3" style="display:none;">
                         <div class="p-3 rounded-3 border border-warning-subtle" style="background:#FFFDF0;">
                             <div class="fw-bold text-warning-emphasis small mb-1 d-flex align-items-center gap-1.5">
                                 <i class="fas fa-building-columns"></i>
-                                <span>Catatan / Masukan dari Tim LPM Universitas:</span>
+                                <span>Catatan / Masukan Resmi dari Tim LPM Universitas:</span>
                             </div>
                             <div class="text-dark small" id="modalLpmText" style="white-space: pre-wrap; line-height:1.5;">-</div>
                         </div>
                     </div>
 
                     <!-- Form Catatan Pembinaan GPM -->
-                    <div class="mb-3">
-                        <label for="catatan_gpm" class="form-label fw-bold text-dark-blue d-flex align-items-center gap-1.5 mb-1.5" style="font-size:0.86rem;">
+                    <div class="mb-2">
+                        <label for="modalCatatanGpm" class="form-label fw-bold text-dark-blue d-flex align-items-center gap-1.5 mb-1.5" style="font-size:0.86rem;">
                             <i class="fas fa-pen-to-square text-primary"></i>
                             <span>Catatan &amp; Arahan Pembinaan GPM untuk Unit:</span>
                         </label>
-                        <textarea name="catatan_gpm" id="modalCatatanGpm" rows="4" class="form-control rounded-3" 
+                        <textarea name="catatan_gpm" id="modalCatatanGpm" rows="4" class="form-control rounded-3"
                                   placeholder="Contoh: Unit diharapkan segera melengkapi dokumen siklus Evaluasi (hasil AMI) dan Pengendalian (RTM) sebelum batas akhir periode..."></textarea>
                         <div class="form-text text-muted small" style="font-size:0.72rem;">
-                            <i class="fas fa-info-circle me-1"></i> Catatan ini akan tertera resmi di softfile Rapor Kinerja dan muncul di akun pengurus unit (Dekanat/Kaprodi) ketika rapor resmi diteruskan.
+                            <i class="fas fa-info-circle me-1"></i> Catatan ini tersimpan pada evaluasi mutu dan tercantum resmi di softfile Rapor Kinerja unit.
                         </div>
                     </div>
                 </div>
 
-                <div class="modal-footer border-top py-2.5 px-4 bg-white d-flex justify-content-between align-items-center">
+                <div class="modal-footer border-top py-2.5 px-4 bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2 fw-semibold" data-bs-dismiss="modal">Tutup</button>
-                    
+
                     <div class="d-flex align-items-center gap-2">
                         <button type="submit" onclick="document.getElementById('modalActionType').value='save'" class="btn btn-light border btn-sm rounded-pill px-3.5 py-2 fw-semibold shadow-2xs">
                             <i class="fas fa-floppy-disk me-1 text-primary"></i> Simpan Catatan Saja
@@ -519,22 +419,34 @@ document.addEventListener('DOMContentLoaded', function() {
         evalModal.addEventListener('show.bs.modal', function(e) {
             const btn = e.relatedTarget;
             if (!btn) return;
-            const targetType = btn.getAttribute('data-target-type') || 'prodi';
-            const targetId = btn.getAttribute('data-target-id') || '0';
-            const unitName = btn.getAttribute('data-unit-name') || '-';
-            const skor = btn.getAttribute('data-skor') || '0';
-            const predikat = btn.getAttribute('data-predikat') || '-';
-            const ta = btn.getAttribute('data-ta') || 'Semua';
-            const catatanGpm = btn.getAttribute('data-catatan-gpm') || '';
-            const catatanLpm = btn.getAttribute('data-catatan-lpm') || '';
+            const targetType   = btn.getAttribute('data-target-type') || 'prodi';
+            const targetId     = btn.getAttribute('data-target-id') || '0';
+            const unitName     = btn.getAttribute('data-unit-name') || '-';
+            const pimpinanName = btn.getAttribute('data-pimpinan-name') || '-';
+            const skor         = btn.getAttribute('data-skor') || '0';
+            const predikat     = btn.getAttribute('data-predikat') || '-';
+            const ta           = btn.getAttribute('data-ta') || 'Semua';
+            const catatanGpm   = btn.getAttribute('data-catatan-gpm') || '';
+            const catatanLpm   = btn.getAttribute('data-catatan-lpm') || '';
+            const siklusKosong = btn.getAttribute('data-siklus-kosong') || '';
 
             document.getElementById('modalTargetType').value = targetType;
             document.getElementById('modalTargetId').value = targetId;
             document.getElementById('modalTahunAkademik').value = ta;
             document.getElementById('modalUnitName').textContent = unitName;
-            document.getElementById('modalSkorBadge').textContent = skor + ' Poin';
+            document.getElementById('modalPimpinanText').innerHTML = '<i class="fas fa-user-tie me-1"></i> ' + pimpinanName.replace(/&/g,'&amp;').replace(/</g,'&lt;') + ' &bull; <?= htmlspecialchars($fakultas['nama_fakultas'], ENT_QUOTES) ?>';
+            document.getElementById('modalSkorBadge').textContent = parseFloat(skor).toFixed(1) + ' Poin';
             document.getElementById('modalPredikatText').textContent = 'Predikat: ' + predikat + ' (TA ' + ta + ')';
             document.getElementById('modalCatatanGpm').value = catatanGpm;
+
+            const emptyAlert = document.getElementById('modalGpmEmptyAlert');
+            const emptyText  = document.getElementById('modalGpmEmptyCyclesText');
+            if (siklusKosong.trim()) {
+                emptyText.textContent = siklusKosong;
+                emptyAlert.classList.remove('d-none');
+            } else {
+                emptyAlert.classList.add('d-none');
+            }
 
             const lpmBox = document.getElementById('modalLpmBoxWrap');
             const lpmText = document.getElementById('modalLpmText');
@@ -547,18 +459,6 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 });
-
-function filterProdiCards() {
-    const q = (document.getElementById('searchProdiInput').value || '').toLowerCase().trim();
-    document.querySelectorAll('.prodi-card-item').forEach(el => {
-        const name = el.getAttribute('data-name') || '';
-        if (!q || name.includes(q)) {
-            el.style.display = '';
-        } else {
-            el.style.display = 'none';
-        }
-    });
-}
 </script>
 
-<?php require_once ROOT_PATH . '/views/layouts/footer.php'; ?>
+<?php require_once ROOT_PATH . '/views/layouts/admin_footer.php'; ?>

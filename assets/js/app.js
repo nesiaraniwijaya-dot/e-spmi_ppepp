@@ -422,17 +422,23 @@ document.addEventListener('DOMContentLoaded', function () {
             const reviewSourceSelector = button.getAttribute('data-review-source') || '';
             const allFilesJson = button.getAttribute('data-all-files') || '';
             const preserveMultiFiles = button.getAttribute('data-preserve-multifiles') === '1';
+            const preserveCycleRef = button.getAttribute('data-preserve-cycleref') === '1';
+            const preserveReviewBox = button.getAttribute('data-preserve-review') === '1' || preserveMultiFiles;
+            const isViewingRefStage = button.getAttribute('data-is-ref-stage') === '1';
+            const refStageLabel = button.getAttribute('data-ref-stage-label') || '';
 
             const docId = button.getAttribute('data-doc-id') || button.getAttribute('data-id') || '';
-            window._currentOpenDocId = docId;
+            if (!isViewingRefStage) {
+                window._currentOpenDocId = docId;
 
-            // Contextual deep linking: perbarui URL browser sesuai tata lokasi halaman aktif + ?doc_id=...
-            if (docId) {
-                try {
-                    const currentUrl = new URL(window.location.href);
-                    currentUrl.searchParams.set('doc_id', docId);
-                    window.history.pushState({ docId: docId }, '', currentUrl.toString());
-                } catch(e) {}
+                // Contextual deep linking: perbarui URL browser sesuai tata lokasi halaman aktif + ?doc_id=...
+                if (docId) {
+                    try {
+                        const currentUrl = new URL(window.location.href);
+                        currentUrl.searchParams.set('doc_id', docId);
+                        window.history.pushState({ docId: docId }, '', currentUrl.toString());
+                    } catch(e) {}
+                }
             }
 
             // Reset dan tampilkan tombol Salin Link jika elemen ada
@@ -472,6 +478,10 @@ document.addEventListener('DOMContentLoaded', function () {
             const reviewStatusHint = document.getElementById('pdfReviewStatusHint');
             const multiFilesWrap = document.getElementById('pdfMultiFilesWrap');
             const multiFilesContainer = document.getElementById('pdfMultiFilesContainer');
+            const cycleRefWrap = document.getElementById('pdfCycleRefWrap');
+            const cycleRefTitle = document.getElementById('pdfCycleRefTitle');
+            const cycleRefButtons = document.getElementById('pdfCycleRefButtons');
+            const cycleRefActiveNotice = document.getElementById('pdfCycleRefActiveNotice');
             const noFilesNotice = document.getElementById('pdfNoFilesNotice');
 
             currentRenderTaskId++; // Cancel any previous rendering tasks
@@ -523,10 +533,20 @@ document.addEventListener('DOMContentLoaded', function () {
                         : '<i class="fas fa-clipboard-check me-1"></i> Mode Review LPM';
                 }
                 if (reviewStatusHint) {
-                    reviewStatusHint.innerHTML = 'Silakan baca berkas dokumen hingga halaman terakhir untuk mengisi keputusan review.';
+                    reviewStatusHint.innerHTML = isViewingRefStage
+                        ? `<strong class="text-warning"><i class="fas fa-eye me-1"></i> Melihat Acuan ${escapeHtmlStr(refStageLabel)}.</strong> Keputusan review di bawah tetap tersimpan untuk dokumen yang sedang direview.`
+                        : 'Silakan baca berkas dokumen hingga halaman terakhir untuk mengisi keputusan review.';
+                }
+                if (cycleRefActiveNotice) {
+                    if (isViewingRefStage) {
+                        cycleRefActiveNotice.innerHTML = `<i class="fas fa-eye me-1"></i> Sedang Melihat Acuan ${escapeHtmlStr(refStageLabel)} — Keputusan Tetap Untuk Dokumen Aktif`;
+                        cycleRefActiveNotice.style.display = 'inline-flex';
+                    } else {
+                        cycleRefActiveNotice.style.display = 'none';
+                    }
                 }
 
-                if (reviewSourceSelector && reviewActionBox && !(preserveMultiFiles && reviewActionBox.innerHTML.trim() !== '')) {
+                if (reviewSourceSelector && reviewActionBox && !(preserveReviewBox && reviewActionBox.innerHTML.trim() !== '')) {
                     const srcEl = document.querySelector(reviewSourceSelector);
                     if (srcEl) {
                         reviewActionBox.innerHTML = srcEl.innerHTML;
@@ -548,12 +568,112 @@ document.addEventListener('DOMContentLoaded', function () {
                         initCopiedReviewForm(reviewActionBox, reviewRole, button);
                     }
                 }
+
+                // Muat Acuan Rantai Siklus PPEPP Terkait (mis. P1 yang sudah disetujui LPM saat mereview P2)
+                if (!preserveCycleRef) {
+                    if (cycleRefWrap) cycleRefWrap.style.display = 'none';
+                    if (cycleRefButtons) cycleRefButtons.innerHTML = '';
+                    if (cycleRefActiveNotice) cycleRefActiveNotice.style.display = 'none';
+
+                    if (docId && cycleRefWrap && cycleRefButtons) {
+                        window._cycleRefFetchId = (window._cycleRefFetchId || 0) + 1;
+                        const thisCycleFetchId = window._cycleRefFetchId;
+                        const baseUrl = (window.BASE_URL || '').replace(/\/+$/, '');
+                        fetch(`${baseUrl}/api/review/related-cycle/${encodeURIComponent(docId)}`)
+                            .then(res => res.ok ? res.json() : null)
+                            .then(cyData => {
+                                if (thisCycleFetchId !== window._cycleRefFetchId) return;
+                                if (!cyData || !cyData.success || !Array.isArray(cyData.documents) || cyData.documents.length <= 1) return;
+
+                                if (cycleRefTitle) cycleRefTitle.textContent = cyData.cycle_title || docTitle;
+                                let cyBtnsHtml = '';
+                                cyData.documents.forEach((cyDoc, cyIdx) => {
+                                    const btnCls = cyDoc.is_current
+                                        ? 'btn-primary text-white fw-bold active-cycle-ref-btn'
+                                        : 'btn-outline-info text-white';
+                                    const tagText = cyDoc.is_current
+                                        ? 'Sedang Direview'
+                                        : (cyDoc.status_label || cyDoc.siklus_label);
+                                    const fullLabel = `${cyDoc.siklus_code}: ${cyDoc.nama_dokumen}`;
+                                    cyBtnsHtml += `
+                                        <button type="button"
+                                                class="btn btn-xs rounded-pill px-3 py-1 d-inline-flex align-items-center gap-1.5 flex-shrink-0 cycle-ref-switch-btn ${btnCls}"
+                                                data-cy-index="${cyIdx}"
+                                                style="font-size:0.74rem; max-width:340px;"
+                                                title="${escapeHtmlStr(fullLabel + ' (' + tagText + ')')}">
+                                            <span class="badge bg-dark bg-opacity-25 text-white rounded-pill px-1.5 py-0.5" style="font-size:0.65rem;">${escapeHtmlStr(cyDoc.siklus_code)}</span>
+                                            <span class="text-truncate" style="max-width:175px;">${escapeHtmlStr(cyDoc.nama_dokumen)}</span>
+                                            <span class="badge ${cyDoc.is_current ? 'bg-light text-primary' : 'bg-info bg-opacity-25 text-info'} rounded-pill px-1.5 py-0.5" style="font-size:0.63rem;">${escapeHtmlStr(tagText)}</span>
+                                        </button>
+                                    `;
+                                });
+                                cycleRefButtons.innerHTML = cyBtnsHtml;
+                                cycleRefWrap.style.display = 'block';
+
+                                cycleRefButtons.querySelectorAll('.cycle-ref-switch-btn').forEach(cyBtn => {
+                                    cyBtn.addEventListener('click', function() {
+                                        const cIdx = parseInt(this.getAttribute('data-cy-index'), 10);
+                                        const targetStage = cyData.documents[cIdx];
+                                        if (!targetStage) return;
+
+                                        cycleRefButtons.querySelectorAll('.cycle-ref-switch-btn').forEach(b => {
+                                            b.classList.remove('btn-primary', 'fw-bold', 'active-cycle-ref-btn');
+                                            b.classList.add('btn-outline-info');
+                                        });
+                                        this.classList.remove('btn-outline-info');
+                                        this.classList.add('btn-primary', 'fw-bold', 'active-cycle-ref-btn');
+
+                                        const items = Array.isArray(targetStage.items) ? targetStage.items : [];
+                                        const firstItem = items[0] || null;
+
+                                        const mockStageBtn = document.createElement('button');
+                                        if (docId) mockStageBtn.setAttribute('data-doc-id', docId);
+                                        mockStageBtn.setAttribute('data-is-review', '1');
+                                        mockStageBtn.setAttribute('data-review-role', reviewRole);
+                                        mockStageBtn.setAttribute('data-review-source', reviewSourceSelector);
+                                        mockStageBtn.setAttribute('data-preserve-cycleref', '1');
+                                        mockStageBtn.setAttribute('data-preserve-review', '1');
+                                        mockStageBtn.setAttribute('data-is-ref-stage', targetStage.is_current ? '0' : '1');
+                                        mockStageBtn.setAttribute('data-ref-stage-label', `${targetStage.siklus_code} • ${targetStage.siklus_label} (${targetStage.status_label || '-'})`);
+                                        mockStageBtn.setAttribute('data-can-download', '1');
+                                        mockStageBtn.setAttribute('data-can-access', '1');
+                                        mockStageBtn.setAttribute('data-public-limit', '0');
+                                        mockStageBtn.setAttribute('data-doc-ta', targetStage.tahun_akademik || docTa);
+                                        mockStageBtn.setAttribute('data-doc-title', `[${targetStage.siklus_code} • ${targetStage.siklus_label}] ${targetStage.nama_dokumen}`);
+
+                                        if (items.length > 1) {
+                                            mockStageBtn.setAttribute('data-all-files', JSON.stringify(items));
+                                        }
+                                        if (firstItem) {
+                                            mockStageBtn.setAttribute('data-doc-narasi', firstItem.narasi || '');
+                                            mockStageBtn.setAttribute('data-doc-standar', firstItem.standar || '');
+                                            if (firstItem.type === 'link') {
+                                                mockStageBtn.setAttribute('data-is-link', '1');
+                                                mockStageBtn.setAttribute('data-link-url', firstItem.url || '');
+                                            } else {
+                                                mockStageBtn.setAttribute('data-is-link', '0');
+                                                mockStageBtn.setAttribute('data-pdf-url', firstItem.url || '');
+                                                if (firstItem.file_type) mockStageBtn.setAttribute('data-file-type', firstItem.file_type);
+                                                if (firstItem.file_ext) mockStageBtn.setAttribute('data-file-ext', firstItem.file_ext);
+                                            }
+                                        }
+
+                                        loadPdfModalContent(mockStageBtn);
+                                    });
+                                });
+                            })
+                            .catch(err => console.warn('Could not load related review cycle:', err));
+                    }
+                }
             } else {
                 if (reviewStickyBar) reviewStickyBar.style.display = 'none';
                 if (reviewActionBox) {
                     reviewActionBox.style.display = 'none';
                     reviewActionBox.innerHTML = '';
                 }
+                if (cycleRefWrap) cycleRefWrap.style.display = 'none';
+                if (cycleRefButtons) cycleRefButtons.innerHTML = '';
+                if (cycleRefActiveNotice) cycleRefActiveNotice.style.display = 'none';
                 if (noFilesNotice) noFilesNotice.style.display = 'none';
             }
 
@@ -603,6 +723,14 @@ document.addEventListener('DOMContentLoaded', function () {
                                 mockBtn.setAttribute('data-public-limit', fileObj.public_limit !== undefined ? fileObj.public_limit : publicLimit);
                                 mockBtn.setAttribute('data-doc-ta', docTa);
                                 mockBtn.setAttribute('data-preserve-multifiles', '1');
+                                if (preserveCycleRef || (cycleRefWrap && cycleRefWrap.style.display !== 'none')) {
+                                    mockBtn.setAttribute('data-preserve-cycleref', '1');
+                                }
+                                mockBtn.setAttribute('data-preserve-review', '1');
+                                if (isViewingRefStage) {
+                                    mockBtn.setAttribute('data-is-ref-stage', '1');
+                                    mockBtn.setAttribute('data-ref-stage-label', refStageLabel);
+                                }
                                 if (isReviewMode) {
                                     mockBtn.setAttribute('data-is-review', '1');
                                     mockBtn.setAttribute('data-review-role', reviewRole);
@@ -1777,6 +1905,13 @@ document.addEventListener('DOMContentLoaded', function () {
             if (multiFilesWrap) multiFilesWrap.style.display = 'none';
             const multiFilesContainer = document.getElementById('pdfMultiFilesContainer');
             if (multiFilesContainer) multiFilesContainer.innerHTML = '';
+            window._cycleRefFetchId = (window._cycleRefFetchId || 0) + 1;
+            const cycleRefWrap = document.getElementById('pdfCycleRefWrap');
+            if (cycleRefWrap) cycleRefWrap.style.display = 'none';
+            const cycleRefButtons = document.getElementById('pdfCycleRefButtons');
+            if (cycleRefButtons) cycleRefButtons.innerHTML = '';
+            const cycleRefActiveNotice = document.getElementById('pdfCycleRefActiveNotice');
+            if (cycleRefActiveNotice) cycleRefActiveNotice.style.display = 'none';
             const noFilesNotice = document.getElementById('pdfNoFilesNotice');
             if (noFilesNotice) noFilesNotice.style.display = 'none';
 

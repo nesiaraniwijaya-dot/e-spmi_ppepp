@@ -227,6 +227,7 @@ $router->post('gpm/monitoring-kinerja/save', ['GpmController', 'saveKinerjaEvalu
 $router->get('gpm/monitoring-kinerja/cetak/{type}/{id:\d+}', ['GpmController', 'cetakRaporKinerja']);
 
 $router->get('api/document-review-history/{id:\d+}', ['ApiController', 'reviewHistoryJson']);
+$router->get('api/review/related-cycle/{id:\d+}', ['ApiController', 'reviewRelatedCycleJson']);
 $router->get('api/check-upload-access', ['ApiController', 'checkUploadAccess']);
 $router->post('api/check-upload-access', ['ApiController', 'checkUploadAccess']);
 

@@ -173,64 +173,96 @@ class GpmController extends Controller {
     }
 
     /**
-     * Halaman Khusus Rekapitulasi Status Dokumen per Unit (Dialihkan ke Review Dokumen Mutu)
+     * Halaman Khusus Rekapitulasi Gabungan Siklus PPEPP & Status Dokumen (Khusus Fakultas & Prodi Binaan GPM)
      */
     public function rekapitulasi(): void {
-        redirect('gpm/dokumen');
+        $tahunAkademik = trim($_GET['tahun_akademik'] ?? 'Semua');
+        $targetType    = trim($_GET['target_type'] ?? 'all'); // 'all' | 'fakultas' | 'prodi'
+        $searchQuery   = trim($_GET['q'] ?? '');
+        $academicYears = UnitPerformanceCalculator::getAcademicYears($this->db);
+
+        $rekap = $this->getRekapitulasiData($tahunAkademik);
+
+        $this->render('gpm/rekapitulasi', [
+            'pageTitle'       => 'Rekapitulasi Unit & Siklus PPEPP',
+            'fakultas'        => $this->fakultas,
+            'fakultasSummary' => $rekap['fakultasSummary'],
+            'prodiSummaries'  => $rekap['prodiSummaries'],
+            'academicYears'   => $academicYears,
+            'currentTa'       => $tahunAkademik,
+            'currentType'     => $targetType,
+            'currentSearch'   => $searchQuery,
+        ]);
     }
 
     /**
-     * Helper: Menghitung rekapitulasi status dokumen non-draf untuk Dekanat & seluruh Prodi binaan
+     * Helper: Menghitung rekapitulasi gabungan Matriks 5 Siklus PPEPP & Status Review untuk Dekanat & seluruh Prodi binaan
      */
-    private function getRekapitulasiData(): array {
+    private function getRekapitulasiData(string $tahunAkademik = 'Semua'): array {
+        $useTa = ($tahunAkademik !== '' && $tahunAkademik !== 'Semua' && $tahunAkademik !== 'all');
+        $taJoinSql = $useTa ? " AND d.tahun_akademik = ?" : "";
+
         // 1. Rekapitulasi Tingkat Fakultas (Dekanat)
+        $fakParams = $useTa ? [$tahunAkademik, $this->fakultasId] : [$this->fakultasId];
         $stmtFak = $this->db->prepare("
             SELECT f.id, f.kode_fakultas, f.nama_fakultas, f.nama_dekan,
                    COUNT(d.id) as total_dokumen_fakultas,
-                   SUM(CASE WHEN d.status_review IN ('menunggu_review_gpm', 'belum_direview', 'sudah_diperbaiki') AND d.deleted_at IS NULL THEN 1 ELSE 0 END) as perlu_review_count,
-                   SUM(CASE WHEN d.status_review IN ('menunggu_review_gpm', 'belum_direview') AND d.deleted_at IS NULL THEN 1 ELSE 0 END) as belum_direview_count,
-                   SUM(CASE WHEN d.status_review = 'menunggu_review_lpm' AND d.deleted_at IS NULL THEN 1 ELSE 0 END) as menunggu_lpm_count,
-                   SUM(CASE WHEN d.status_review = 'sudah_diperbaiki' AND d.deleted_at IS NULL THEN 1 ELSE 0 END) as sudah_diperbaiki_count,
-                   SUM(CASE WHEN d.status_review IN ('revisi_gpm', 'revisi_lpm', 'perlu_perbaikan') AND d.deleted_at IS NULL THEN 1 ELSE 0 END) as revisi_count,
-                   SUM(CASE WHEN d.status_review = 'sesuai' AND d.deleted_at IS NULL THEN 1 ELSE 0 END) as sesuai_count
+                   COUNT(DISTINCT CASE WHEN d.id IS NOT NULL AND d.cycle_id IS NOT NULL AND d.cycle_id > 0 THEN d.cycle_id END) as cycle_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND LOWER(TRIM(d.siklus)) = 'penetapan' THEN 1 ELSE 0 END) as p1_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND LOWER(TRIM(d.siklus)) = 'pelaksanaan' THEN 1 ELSE 0 END) as p2_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND LOWER(TRIM(d.siklus)) = 'evaluasi' THEN 1 ELSE 0 END) as e_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND LOWER(TRIM(d.siklus)) = 'pengendalian' THEN 1 ELSE 0 END) as p3_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND LOWER(TRIM(d.siklus)) = 'peningkatan' THEN 1 ELSE 0 END) as p4_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND d.status_review IN ('menunggu_review_gpm', 'belum_direview', 'sudah_diperbaiki') THEN 1 ELSE 0 END) as menunggu_gpm_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND (d.status_review IN ('menunggu_review_gpm', 'belum_direview', 'sudah_diperbaiki')) THEN 1 ELSE 0 END) as perlu_review_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND d.status_review = 'menunggu_review_lpm' THEN 1 ELSE 0 END) as menunggu_lpm_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND d.status_review IN ('revisi_gpm', 'revisi_lpm', 'perlu_perbaikan') THEN 1 ELSE 0 END) as revisi_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND d.status_review = 'sesuai' THEN 1 ELSE 0 END) as sesuai_count
             FROM fakultas f
-            LEFT JOIN ppepp_documents d ON f.id = d.fakultas_id AND d.level = 'fakultas' AND d.deleted_at IS NULL AND d.status_review != 'draft'
+            LEFT JOIN ppepp_documents d ON f.id = d.fakultas_id AND d.level = 'fakultas' AND d.deleted_at IS NULL AND d.status_review != 'draft'{$taJoinSql}
             WHERE f.id = ?
             GROUP BY f.id
         ");
-        $stmtFak->execute([$this->fakultasId]);
+        $stmtFak->execute($fakParams);
         $fakultasSummary = $stmtFak->fetch() ?: [
             'id' => $this->fakultasId,
             'kode_fakultas' => $this->fakultas['kode_fakultas'] ?? '',
             'nama_fakultas' => $this->fakultas['nama_fakultas'] ?? '',
             'nama_dekan' => $this->fakultas['nama_dekan'] ?? '-',
             'total_dokumen_fakultas' => 0,
+            'cycle_count' => 0,
+            'p1_count' => 0, 'p2_count' => 0, 'e_count' => 0, 'p3_count' => 0, 'p4_count' => 0,
+            'menunggu_gpm_count' => 0,
             'perlu_review_count' => 0,
-            'belum_direview_count' => 0,
             'menunggu_lpm_count' => 0,
-            'sudah_diperbaiki_count' => 0,
             'revisi_count' => 0,
             'sesuai_count' => 0
         ];
 
         // 2. Rekapitulasi Program Studi di bawah naungan Fakultas
+        $prodiParams = $useTa ? [$tahunAkademik, $this->fakultasId] : [$this->fakultasId];
         $stmtProdi = $this->db->prepare("
             SELECT p.id, p.kode_prodi, p.nama_prodi, p.jenjang, p.fakultas_id, f.nama_fakultas, f.kode_fakultas, p.nama_kaprodi,
                    COUNT(d.id) as total_dokumen,
-                   SUM(CASE WHEN d.status_review IN ('menunggu_review_gpm', 'belum_direview', 'sudah_diperbaiki') AND d.deleted_at IS NULL THEN 1 ELSE 0 END) as perlu_review_count,
-                   SUM(CASE WHEN d.status_review IN ('menunggu_review_gpm', 'belum_direview') AND d.deleted_at IS NULL THEN 1 ELSE 0 END) as belum_direview_count,
-                   SUM(CASE WHEN d.status_review = 'menunggu_review_lpm' AND d.deleted_at IS NULL THEN 1 ELSE 0 END) as menunggu_lpm_count,
-                   SUM(CASE WHEN d.status_review = 'sudah_diperbaiki' AND d.deleted_at IS NULL THEN 1 ELSE 0 END) as sudah_diperbaiki_count,
-                   SUM(CASE WHEN d.status_review IN ('revisi_gpm', 'revisi_lpm', 'perlu_perbaikan') AND d.deleted_at IS NULL THEN 1 ELSE 0 END) as revisi_count,
-                   SUM(CASE WHEN d.status_review = 'sesuai' AND d.deleted_at IS NULL THEN 1 ELSE 0 END) as sesuai_count
+                   COUNT(DISTINCT CASE WHEN d.id IS NOT NULL AND d.cycle_id IS NOT NULL AND d.cycle_id > 0 THEN d.cycle_id END) as cycle_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND LOWER(TRIM(d.siklus)) = 'penetapan' THEN 1 ELSE 0 END) as p1_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND LOWER(TRIM(d.siklus)) = 'pelaksanaan' THEN 1 ELSE 0 END) as p2_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND LOWER(TRIM(d.siklus)) = 'evaluasi' THEN 1 ELSE 0 END) as e_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND LOWER(TRIM(d.siklus)) = 'pengendalian' THEN 1 ELSE 0 END) as p3_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND LOWER(TRIM(d.siklus)) = 'peningkatan' THEN 1 ELSE 0 END) as p4_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND d.status_review IN ('menunggu_review_gpm', 'belum_direview', 'sudah_diperbaiki') THEN 1 ELSE 0 END) as menunggu_gpm_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND (d.status_review IN ('menunggu_review_gpm', 'belum_direview', 'sudah_diperbaiki')) THEN 1 ELSE 0 END) as perlu_review_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND d.status_review = 'menunggu_review_lpm' THEN 1 ELSE 0 END) as menunggu_lpm_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND d.status_review IN ('revisi_gpm', 'revisi_lpm', 'perlu_perbaikan') THEN 1 ELSE 0 END) as revisi_count,
+                   SUM(CASE WHEN d.id IS NOT NULL AND d.status_review = 'sesuai' THEN 1 ELSE 0 END) as sesuai_count
             FROM prodis p
             JOIN fakultas f ON p.fakultas_id = f.id
-            LEFT JOIN ppepp_documents d ON p.id = d.prodi_id AND d.deleted_at IS NULL AND d.status_review != 'draft'
+            LEFT JOIN ppepp_documents d ON p.id = d.prodi_id AND d.deleted_at IS NULL AND d.status_review != 'draft'{$taJoinSql}
             WHERE p.fakultas_id = ?
             GROUP BY p.id
             ORDER BY p.jenjang ASC, p.nama_prodi ASC
         ");
-        $stmtProdi->execute([$this->fakultasId]);
+        $stmtProdi->execute($prodiParams);
         $prodiSummaries = $stmtProdi->fetchAll() ?: [];
 
         return [
@@ -1332,11 +1364,14 @@ class GpmController extends Controller {
     }
 
     /**
-     * Halaman Monitoring Kinerja Unit (Dekanat & Prodi di Bawah Fakultas Ini)
+     * Halaman Monitoring Kinerja Unit (Dekanat & Prodi di Bawah Fakultas Ini - Tampilan Setara LPM)
      */
     public function monitoringKinerja(): void {
-        $tahunAkademik = trim($_GET['tahun_akademik'] ?? 'Semua');
-        $academicYears = UnitPerformanceCalculator::getAcademicYears($this->db);
+        $tahunAkademik  = trim($_GET['tahun_akademik'] ?? 'Semua');
+        $targetType     = trim($_GET['target_type'] ?? 'all'); // 'all' | 'fakultas' | 'prodi'
+        $predikatFilter = trim($_GET['predikat'] ?? 'all');
+        $searchQuery    = trim($_GET['q'] ?? '');
+        $academicYears  = UnitPerformanceCalculator::getAcademicYears($this->db);
 
         // 1. Hitung Kinerja Dekanat (Tingkat Fakultas)
         $fakultasPerf = UnitPerformanceCalculator::calculateForUnit($this->db, 'fakultas', $this->fakultasId, $tahunAkademik);
@@ -1347,30 +1382,58 @@ class GpmController extends Controller {
             $prodiPerfs[] = UnitPerformanceCalculator::calculateForUnit($this->db, 'prodi', (int)$prd['id'], $tahunAkademik);
         }
 
-        // 3. Ringkasan KPI Kinerja Fakultas & Prodi
+        // 3. Ringkasan KPI Kinerja Fakultas & Prodi Binaan
         $allUnits = array_merge([$fakultasPerf], $prodiPerfs);
         $totalUnits = count($allUnits);
         $validScores = array_filter(array_column($allUnits, 'skor_total'), fn($s) => $s > 0);
         $avgScore = !empty($validScores) ? round(array_sum($validScores) / count($validScores), 1) : 0.0;
 
         $predikatCounts = [
-            'Sangat Baik' => count(array_filter($allUnits, fn($u) => $u['predikat'] === 'Sangat Baik')),
-            'Baik'        => count(array_filter($allUnits, fn($u) => $u['predikat'] === 'Baik')),
-            'Cukup'       => count(array_filter($allUnits, fn($u) => $u['predikat'] === 'Cukup')),
-            'Perlu Pembinaan' => count(array_filter($allUnits, fn($u) => $u['predikat'] === 'Perlu Pembinaan')),
+            'Sangat Baik'       => count(array_filter($allUnits, fn($u) => $u['predikat'] === 'Sangat Baik')),
+            'Baik'              => count(array_filter($allUnits, fn($u) => $u['predikat'] === 'Baik')),
+            'Cukup'             => count(array_filter($allUnits, fn($u) => $u['predikat'] === 'Cukup')),
+            'Perlu Pembinaan'   => count(array_filter($allUnits, fn($u) => $u['predikat'] === 'Perlu Pembinaan')),
             'Belum Ada Dokumen' => count(array_filter($allUnits, fn($u) => $u['predikat'] === 'Belum Ada Dokumen'))
         ];
 
         $unitsWithEmptyCycles = count(array_filter($allUnits, fn($u) => !empty($u['siklus_kosong'])));
         $totalForwarded = count(array_filter($allUnits, fn($u) => !empty($u['is_forwarded'])));
 
+        // 4. Terapkan Filter & Urutkan Leaderboard berdasarkan Skor Tertinggi
+        $filteredResults = [];
+        foreach ($allUnits as $res) {
+            if ($targetType !== 'all' && ($res['target_type'] ?? '') !== $targetType) {
+                continue;
+            }
+            if ($predikatFilter !== 'all' && ($res['predikat'] ?? '') !== $predikatFilter) {
+                continue;
+            }
+            if ($searchQuery !== '') {
+                $matchUnit = stripos($res['unit_name'] ?? '', $searchQuery) !== false;
+                $matchPimpinan = stripos($res['pimpinan_name'] ?? '', $searchQuery) !== false;
+                if (!$matchUnit && !$matchPimpinan) {
+                    continue;
+                }
+            }
+            $filteredResults[] = $res;
+        }
+
+        usort($filteredResults, function($a, $b) {
+            return ($b['skor_total'] ?? 0) <=> ($a['skor_total'] ?? 0);
+        });
+
         $this->render('gpm/monitoring_kinerja', [
-            'pageTitle'            => 'Monitoring Kinerja Prodi & Dekanat',
+            'pageTitle'            => 'Monitoring Kinerja Unit (Dekanat & Prodi Binaan)',
             'fakultas'             => $this->fakultas,
             'tahunAkademik'        => $tahunAkademik,
+            'currentTa'            => $tahunAkademik,
+            'currentType'          => $targetType,
+            'currentPredikat'      => $predikatFilter,
+            'currentSearch'        => $searchQuery,
             'academicYears'        => $academicYears,
             'fakultasPerf'         => $fakultasPerf,
             'prodiPerfs'           => $prodiPerfs,
+            'results'              => $filteredResults,
             'totalUnits'           => $totalUnits,
             'avgScore'             => $avgScore,
             'predikatCounts'       => $predikatCounts,
@@ -1388,6 +1451,9 @@ class GpmController extends Controller {
         $ta         = trim($_POST['tahun_akademik'] ?? 'Semua');
         $catatanGpm = trim($_POST['catatan_gpm'] ?? '');
         $actionType = trim($_POST['action_type'] ?? 'save'); // 'save' | 'forward'
+        $fType      = trim($_POST['filter_type'] ?? 'all');
+        $fPredikat  = trim($_POST['filter_predikat'] ?? 'all');
+        $fQuery     = trim($_POST['filter_q'] ?? '');
 
         if (!in_array($targetType, ['fakultas', 'prodi']) || $targetId <= 0) {
             Auth::setFlash('danger', 'Parameter unit sasaran tidak valid.');
@@ -1438,7 +1504,13 @@ class GpmController extends Controller {
             Auth::setFlash('success', "Catatan Arahan Pembinaan untuk {$perf['unit_name']} berhasil disimpan.");
         }
 
-        redirect('gpm/monitoring-kinerja?tahun_akademik=' . urlencode($ta));
+        $qs = http_build_query(array_filter([
+            'tahun_akademik' => $ta,
+            'target_type'    => ($fType !== 'all' ? $fType : null),
+            'predikat'       => ($fPredikat !== 'all' ? $fPredikat : null),
+            'q'              => ($fQuery !== '' ? $fQuery : null),
+        ], fn($v) => $v !== null));
+        redirect('gpm/monitoring-kinerja' . ($qs ? ('?' . $qs) : ''));
     }
 
     /**

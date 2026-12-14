@@ -92,6 +92,24 @@
                     </div>
                 </div>
 
+                <!-- Reference Bar: Acuan Dokumen Siklus PPEPP Terkait (Saat Mode Review GPM/LPM) -->
+                <div id="pdfCycleRefWrap" class="px-3 py-2 border-bottom border-secondary border-opacity-25" style="display:none; background:#111C33;">
+                    <div class="d-flex flex-column gap-1.5">
+                        <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                            <div class="small text-white-50 d-flex align-items-center gap-1.5" style="font-size:0.75rem;">
+                                <i class="fas fa-diagram-project text-info"></i>
+                                <span>Acuan Rantai Siklus PPEPP: <strong class="text-white" id="pdfCycleRefTitle">-</strong></span>
+                            </div>
+                            <span id="pdfCycleRefActiveNotice" class="badge bg-warning text-dark rounded-pill px-2.5 py-0.5 fw-bold" style="display:none; font-size:0.7rem;">
+                                <i class="fas fa-eye me-1"></i> Sedang Melihat Acuan — Keputusan Review Tetap Untuk Dokumen Aktif
+                            </span>
+                        </div>
+                        <div class="d-flex align-items-center gap-1.5 overflow-auto py-0.5" id="pdfCycleRefButtons">
+                            <!-- Injected dynamically via JS -->
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Multi-files Switcher Bar (Jika dokumen memiliki > 1 berkas / tautan) -->
                 <div id="pdfMultiFilesWrap" class="px-3 py-2 border-bottom border-secondary border-opacity-25 bg-dark" style="display:none;">
                     <div class="d-flex align-items-center gap-2 overflow-auto py-0.5" id="pdfMultiFilesContainer">

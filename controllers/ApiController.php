@@ -254,6 +254,193 @@ class ApiController extends Controller {
     }
 
     /**
+     * API JSON: Ambil dokumen satu siklus PPEPP (cycle_id) sebagai acuan saat Mode Review GPM & LPM
+     * (Termasuk dokumen pendahulu mis. P1 yang sudah disetujui / berstatus 'sesuai' oleh LPM)
+     */
+    public function reviewRelatedCycleJson(string $id): void {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $docId = (int)$id;
+            $userRole = Auth::role();
+            if (!Auth::isLpm() && !Auth::isGpm() && $userRole !== 'testing') {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'message' => 'Akses ditolak: Hanya verifikator GPM/LPM yang dapat mengakses acuan siklus review.']);
+                exit;
+            }
+
+            $stmtDoc = $this->db->prepare("
+                SELECT d.id, d.cycle_id, d.nama_dokumen, d.siklus, d.status_review, d.level, d.prodi_id, d.fakultas_id,
+                       COALESCE(d.fakultas_id, p.fakultas_id) AS resolved_fakultas_id
+                FROM ppepp_documents d
+                LEFT JOIN prodis p ON d.prodi_id = p.id
+                WHERE d.id = ? AND d.deleted_at IS NULL
+                LIMIT 1
+            ");
+            $stmtDoc->execute([$docId]);
+            $doc = $stmtDoc->fetch();
+
+            if (!$doc) {
+                http_response_code(404);
+                echo json_encode(['success' => false, 'message' => 'Dokumen tidak ditemukan.']);
+                exit;
+            }
+
+            if (Auth::isGpm() && !Auth::isLpm()) {
+                $userFakId = (int)(Auth::fakultasId() ?? 0);
+                $docFakId  = (int)($doc['resolved_fakultas_id'] ?? 0);
+                if ($userFakId <= 0 || $docFakId !== $userFakId) {
+                    http_response_code(403);
+                    echo json_encode(['success' => false, 'message' => 'Akses ditolak: Dokumen berada di luar cakupan fakultas Anda.']);
+                    exit;
+                }
+            }
+
+            $cycleId = !empty($doc['cycle_id']) ? (int)$doc['cycle_id'] : 0;
+            if ($cycleId <= 0) {
+                echo json_encode([
+                    'success' => true,
+                    'document_id' => $docId,
+                    'cycle_id' => 0,
+                    'cycle_title' => $doc['nama_dokumen'],
+                    'documents' => []
+                ]);
+                exit;
+            }
+
+            $stmtC = $this->db->prepare("SELECT id, judul_siklus FROM ppepp_cycles WHERE id = ? AND deleted_at IS NULL LIMIT 1");
+            $stmtC->execute([$cycleId]);
+            $cycleRow = $stmtC->fetch();
+            $cycleTitle = $cycleRow['judul_siklus'] ?? $doc['nama_dokumen'];
+
+            $stmtRel = $this->db->prepare("
+                SELECT d.*
+                FROM ppepp_documents d
+                WHERE d.cycle_id = ? AND d.deleted_at IS NULL AND d.status_review != 'draft'
+                ORDER BY FIELD(LOWER(TRIM(d.siklus)), 'penetapan', 'pelaksanaan', 'evaluasi', 'pengendalian', 'peningkatan'), d.id ASC
+            ");
+            $stmtRel->execute([$cycleId]);
+            $relatedDocs = $stmtRel->fetchAll() ?: [];
+
+            if (count($relatedDocs) <= 1) {
+                echo json_encode([
+                    'success' => true,
+                    'document_id' => $docId,
+                    'cycle_id' => $cycleId,
+                    'cycle_title' => $cycleTitle,
+                    'documents' => []
+                ]);
+                exit;
+            }
+
+            // Batch fetch files for all docs in cycle
+            $relIds = array_map(fn($r) => (int)$r['id'], $relatedDocs);
+            $placeholders = implode(',', array_fill(0, count($relIds), '?'));
+            $stmtF = $this->db->prepare("
+                SELECT * FROM ppepp_document_files
+                WHERE document_id IN ({$placeholders})
+                ORDER BY sort_order ASC, id ASC
+            ");
+            $stmtF->execute($relIds);
+            $filesByDoc = [];
+            foreach ($stmtF->fetchAll() as $fRow) {
+                $filesByDoc[(int)$fRow['document_id']][] = $fRow;
+            }
+
+            $stageMeta = [
+                'penetapan'    => ['code' => 'P1', 'label' => 'Penetapan'],
+                'pelaksanaan'  => ['code' => 'P2', 'label' => 'Pelaksanaan'],
+                'evaluasi'     => ['code' => 'E',  'label' => 'Evaluasi'],
+                'pengendalian' => ['code' => 'P3', 'label' => 'Pengendalian'],
+                'peningkatan'  => ['code' => 'P4', 'label' => 'Peningkatan'],
+            ];
+
+            $docsOut = [];
+            foreach ($relatedDocs as $rd) {
+                $rdId = (int)$rd['id'];
+                $stKey = strtolower(trim($rd['siklus'] ?? ''));
+                $sInfo = $stageMeta[$stKey] ?? ['code' => strtoupper($stKey ?: 'DOC'), 'label' => ucfirst($stKey ?: 'Dokumen')];
+
+                $rdFiles = $filesByDoc[$rdId] ?? [];
+                if (empty($rdFiles) && !empty($rd['file_path']) && ($rd['jenis_upload'] ?? '') !== 'link') {
+                    $leg = build_legacy_file_entry($rd, true);
+                    if ($leg) {
+                        $rdFiles = [$leg];
+                    }
+                }
+
+                $itemsOut = [];
+                foreach ($rdFiles as $fIdx => $f) {
+                    $fMeta = get_portal_file_meta($f['file_path'] ?? '', $f['file_extension'] ?? '', $f['file_category'] ?? '');
+                    $itemsOut[] = [
+                        'type' => 'file',
+                        'file_type' => $fMeta['type'],
+                        'file_ext' => $fMeta['ext'],
+                        'file_tag' => $fMeta['tag'],
+                        'icon' => $fMeta['icon'],
+                        'color_class' => $fMeta['color_class'],
+                        'name' => $f['file_name'] ?? ('Berkas ' . ($fIdx + 1)),
+                        'url' => base_url($f['file_path']),
+                        'narasi' => $f['narasi'] ?? '',
+                        'standar' => render_sub_standar_badges($f['sub_bidang_ids'] ?? null),
+                        'size' => $f['file_size'] ?? '',
+                        'can_access' => 1,
+                        'can_download' => 1,
+                        'public_limit' => 0
+                    ];
+                }
+
+                $rdLinks = parse_external_links($rd['external_link'] ?? '');
+                foreach ($rdLinks as $lIdx => $l) {
+                    $itemsOut[] = [
+                        'type' => 'link',
+                        'file_type' => 'link',
+                        'file_ext' => 'link',
+                        'file_tag' => 'GDrive',
+                        'icon' => 'fab fa-google-drive',
+                        'color_class' => 'text-primary',
+                        'name' => !empty($l['label']) ? $l['label'] : (!empty($l['narasi']) ? $l['narasi'] : ('Tautan GDrive ' . ($lIdx + 1))),
+                        'url' => $l['url'],
+                        'narasi' => $l['narasi'] ?? '',
+                        'standar' => render_sub_standar_badges($l['sub_bidang_ids'] ?? null),
+                        'size' => '',
+                        'can_access' => 1,
+                        'can_download' => 1,
+                        'public_limit' => 0
+                    ];
+                }
+
+                $statusKey = $rd['status_review'] ?? 'menunggu_review_gpm';
+                $docsOut[] = [
+                    'id' => $rdId,
+                    'is_current' => ($rdId === $docId),
+                    'nama_dokumen' => $rd['nama_dokumen'],
+                    'nomor_dokumen' => $rd['nomor_dokumen'] ?? '',
+                    'tahun_akademik' => $rd['tahun_akademik'] ?? '',
+                    'siklus' => $stKey,
+                    'siklus_code' => $sInfo['code'],
+                    'siklus_label' => $sInfo['label'],
+                    'status_review' => $statusKey,
+                    'status_label' => get_review_status_label($statusKey, $userRole),
+                    'items' => $itemsOut
+                ];
+            }
+
+            echo json_encode([
+                'success' => true,
+                'document_id' => $docId,
+                'cycle_id' => $cycleId,
+                'cycle_title' => $cycleTitle,
+                'documents' => $docsOut
+            ]);
+            exit;
+        } catch (\Throwable $e) {
+            http_response_code(500);
+            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            exit;
+        }
+    }
+
+    /**
      * API JSON: Periksa Status Keterbukaan / Kunci Unggah Tahun Akademik Berdasarkan Tanggal Dokumen
      */
     public function checkUploadAccess(): void {

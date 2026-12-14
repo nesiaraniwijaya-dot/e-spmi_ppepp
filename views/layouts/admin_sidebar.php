@@ -496,6 +496,11 @@ function sidebarIsActive(string $currentUri, string|array $match): string {
                     <span class="nav-icon-wrap"><i class="fas fa-chart-line text-success"></i></span>
                     <span>Monitoring Kinerja Unit</span>
                 </a>
+                <a href="<?= base_url('gpm/rekapitulasi') ?>"
+                   class="admin-nav-link <?= sidebarIsActive($currentUri, 'gpm/rekapitulasi') ?>">
+                    <span class="nav-icon-wrap"><i class="fas fa-table-list text-primary"></i></span>
+                    <span>Rekapitulasi Unit &amp; PPEPP</span>
+                </a>
             </div>
 
         <?php endif; ?>
