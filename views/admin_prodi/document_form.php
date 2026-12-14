@@ -808,6 +808,7 @@ const PRODI_JENJANG = <?= json_encode($prodi['jenjang'] ?? 'S1') ?>;
 const IS_EDIT_MODE = <?= $isEdit ? 'true' : 'false' ?>;
 const PRESET_CYCLE = <?= json_encode($presetCycle ?? null) ?>;
 const PRESET_SIKLUS = <?= json_encode($presetSiklus ?? null) ?>;
+const EXISTING_CYCLES_DATA = <?= json_encode($existingCycles ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?> || [];
 
 // Sub-bidang filtering helper
 function getFilteredSubBidang(bidangId) {
@@ -1710,15 +1711,49 @@ function createDocCardTemplate(idx, presetData = null) {
                         </div>
                     </div>
 
+                    <!-- Pemilih Keterhubungan File / Siklus PPEPP (Sebelum Input) -->
+                    <div class="p-3.5 rounded-4 mb-3.5 border" id="doc_cycle_link_panel_${idx}" style="background: linear-gradient(135deg, #F8FAFC 0%, #EFF6FF 100%); border-color: #BFDBFE !important;">
+                        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-2.5">
+                            <div>
+                                <div class="fw-bold text-dark-blue small d-flex align-items-center gap-1.5">
+                                    <i class="fas fa-diagram-project text-primary"></i>
+                                    <span>Keterhubungan dengan File / Siklus PPEPP</span>
+                                </div>
+                                <div class="text-muted" style="font-size: 0.72rem;">
+                                    Pilih apakah dokumen ini merupakan siklus PPEPP baru atau terhubung dengan file PPEPP yang sudah ada.
+                                </div>
+                            </div>
+                            <div class="btn-group btn-group-sm flex-shrink-0" role="group">
+                                <input type="radio" class="btn-check" name="cycle_link_mode_${idx}" id="cycleModeNew_${idx}" value="new" ${!cycleIdVal ? 'checked' : ''} onchange="toggleCardCycleLinkMode(${idx}, 'new')">
+                                <label class="btn btn-outline-primary fw-semibold px-3" for="cycleModeNew_${idx}" style="font-size: 0.74rem;">
+                                    <i class="fas fa-file-circle-plus me-1"></i>Siklus Baru
+                                </label>
+                                <input type="radio" class="btn-check" name="cycle_link_mode_${idx}" id="cycleModeExisting_${idx}" value="existing" ${cycleIdVal ? 'checked' : ''} onchange="toggleCardCycleLinkMode(${idx}, 'existing')">
+                                <label class="btn btn-outline-primary fw-semibold px-3" for="cycleModeExisting_${idx}" style="font-size: 0.74rem;">
+                                    <i class="fas fa-link me-1"></i>Hubungkan File PPEPP (${EXISTING_CYCLES_DATA.length})
+                                </label>
+                            </div>
+                        </div>
+
+                        <div id="cycleExistingPickerWrap_${idx}" style="display: ${cycleIdVal ? 'block' : 'none'};">
+                            <div class="input-group input-group-sm mb-2">
+                                <span class="input-group-text bg-white border-end-0 text-muted"><i class="fas fa-search"></i></span>
+                                <input type="text" class="form-control border-start-0" id="cycleSearchInput_${idx}" placeholder="Cari judul dokumen atau siklus PPEPP yang sudah ada..." oninput="renderCyclePickerOptions(${idx}, this.value)">
+                            </div>
+                            <div id="cyclePickerList_${idx}" class="bg-white border rounded-3 p-2" style="max-height: 210px; overflow-y: auto; border-color: #CBD5E1 !important;">
+                                <!-- Diisi dinamis oleh JS -->
+                            </div>
+                            <div id="cycleSelectedSummary_${idx}" class="mt-2" style="display: none;"></div>
+                        </div>
+                    </div>
+
                     <!-- Nama Dokumen -->
                     <div class="mb-3">
                         <label class="form-label fw-semibold small text-secondary">Nama Dokumen Mutu <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control" name="docs[${idx}][nama_dokumen]" id="doc_nama_${idx}" value="${docTitleVal.replace(/"/g, '&quot;')}" placeholder="Contoh: Standar Penilaian Pembelajaran" required oninput="updateCardTitlePreview(${idx}, this.value)">
-                        ${cycleIdVal ? `
-                            <div class="form-text text-primary small d-flex align-items-center gap-1.5 mt-1">
-                                <i class="fas fa-link"></i> Terhubung ke Siklus Judul: <strong>${docTitleVal}</strong>
-                            </div>
-                        ` : ''}
+                        <input type="text" class="form-control" name="docs[${idx}][nama_dokumen]" id="doc_nama_${idx}" value="${docTitleVal.replace(/"/g, '&quot;')}" placeholder="Masukkan nama dokumen mutu" required oninput="updateCardTitlePreview(${idx}, this.value)">
+                        <div id="doc_cycle_linked_badge_${idx}" class="form-text text-primary small align-items-center gap-1.5 mt-1" style="display: ${cycleIdVal ? 'flex' : 'none'};">
+                            <i class="fas fa-link"></i> <span>Terhubung ke Siklus PPEPP: <strong id="doc_cycle_linked_title_${idx}">${docTitleVal}</strong></span>
+                        </div>
                     </div>
 
                     <!-- Tanggal Dokumen, Tahun Akademik & Nomor Dokumen -->
@@ -2434,6 +2469,214 @@ function renderCardFolders(idx) {
     }
 }
 
+// ============================================================
+// PEMILIH KETERHUBUNGAN FILE / SIKLUS PPEPP PER KARTU
+// ============================================================
+function escapeHtmlCycle(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+function toggleCardCycleLinkMode(idx, mode) {
+    const pickerWrap = document.getElementById(`cycleExistingPickerWrap_${idx}`);
+    if (mode === 'existing') {
+        if (pickerWrap) pickerWrap.style.display = 'block';
+        renderCyclePickerOptions(idx, document.getElementById(`cycleSearchInput_${idx}`)?.value || '');
+    } else {
+        if (pickerWrap) pickerWrap.style.display = 'none';
+        clearCardExistingCycle(idx, false);
+    }
+}
+
+function renderCyclePickerOptions(idx, query = '') {
+    const listEl = document.getElementById(`cyclePickerList_${idx}`);
+    if (!listEl) return;
+
+    if (!Array.isArray(EXISTING_CYCLES_DATA) || EXISTING_CYCLES_DATA.length === 0) {
+        listEl.innerHTML = '<div class="text-muted small text-center py-3"><i class="fas fa-folder-open me-1"></i> Belum ada file/siklus PPEPP yang tersimpan pada unit ini.</div>';
+        return;
+    }
+
+    const q = (query || '').toLowerCase().trim();
+    const selectedId = document.getElementById(`doc_cycle_id_${idx}`)?.value || '';
+    const stageMeta = [
+        { key: 'penetapan',    code: 'P1', color: '#2563EB', bg: '#EFF6FF' },
+        { key: 'pelaksanaan',  code: 'P2', color: '#059669', bg: '#ECFDF5' },
+        { key: 'evaluasi',     code: 'E',  color: '#D97706', bg: '#FFFBEB' },
+        { key: 'pengendalian', code: 'P3', color: '#7C3AED', bg: '#F5F3FF' },
+        { key: 'peningkatan',  code: 'P4', color: '#0891B2', bg: '#ECFEFF' }
+    ];
+
+    const filtered = EXISTING_CYCLES_DATA.filter(c => {
+        if (!q) return true;
+        const hayParts = [c.judul_siklus, c.nama_bidang, c.nama_sub_bidang, c.tahun_akademik];
+        if (c.stages) {
+            Object.values(c.stages).forEach(st => {
+                if (st && Array.isArray(st.docs)) {
+                    st.docs.forEach(d => hayParts.push(d.nama_dokumen));
+                }
+            });
+        }
+        return hayParts.join(' ').toLowerCase().includes(q);
+    });
+
+    if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="text-muted small text-center py-3">Tidak ada file PPEPP yang cocok dengan kata kunci pencarian.</div>';
+        return;
+    }
+
+    let html = '<div class="d-flex flex-column gap-1.5">';
+    filtered.slice(0, 60).forEach(c => {
+        const isSel = String(c.id) === String(selectedId);
+        let stageBadges = '';
+        let docNames = [];
+        stageMeta.forEach(sm => {
+            const st = c.stages ? c.stages[sm.key] : null;
+            if (st && st.has_doc) {
+                stageBadges += `<span class="badge rounded-pill px-1.5 py-0.5 fw-bold" style="font-size:0.62rem; background:${sm.bg}; color:${sm.color}; border:1px solid ${sm.color}44;">${sm.code}</span> `;
+                if (Array.isArray(st.docs)) {
+                    st.docs.forEach(d => {
+                        if (d.nama_dokumen && !docNames.includes(d.nama_dokumen)) docNames.push(d.nama_dokumen);
+                    });
+                }
+            }
+        });
+        const extraDocsPreview = docNames.length > 0 ? docNames.slice(0, 3).join(' • ') + (docNames.length > 3 ? ` (+${docNames.length - 3})` : '') : '';
+
+        html += `
+            <button type="button"
+                    class="btn btn-sm text-start p-2.5 rounded-3 border w-100 d-flex flex-column gap-1 ${isSel ? 'border-primary bg-primary bg-opacity-10' : 'bg-white'}"
+                    onclick="selectCardExistingCycle(${idx}, ${c.id})">
+                <div class="d-flex align-items-center justify-content-between gap-2 w-100">
+                    <span class="fw-bold text-dark small text-truncate">${escapeHtmlCycle(c.judul_siklus)}</span>
+                    <span class="badge ${isSel ? 'bg-primary text-white' : 'bg-light text-secondary border'} rounded-pill flex-shrink-0" style="font-size:0.65rem;">
+                        ${isSel ? '<i class="fas fa-check me-1"></i>Terpilih' : (c.completed_count || 0) + '/5 Tahap'}
+                    </span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                    ${stageBadges}
+                    <span class="text-muted" style="font-size:0.7rem;">${escapeHtmlCycle(c.nama_bidang || '')}${c.tahun_akademik ? ' &bull; TA ' + escapeHtmlCycle(c.tahun_akademik) : ''}</span>
+                </div>
+                ${extraDocsPreview ? `<div class="text-muted text-truncate w-100" style="font-size:0.68rem;"><i class="fas fa-file-lines me-1 opacity-75"></i>${escapeHtmlCycle(extraDocsPreview)}</div>` : ''}
+            </button>
+        `;
+    });
+    html += '</div>';
+    listEl.innerHTML = html;
+}
+
+function selectCardExistingCycle(idx, cycleId) {
+    const cycle = EXISTING_CYCLES_DATA.find(c => String(c.id) === String(cycleId));
+    if (!cycle) return;
+
+    const cycleInp = document.getElementById(`doc_cycle_id_${idx}`);
+    if (cycleInp) cycleInp.value = cycle.id;
+
+    // Pastikan radio mode existing aktif
+    const radioExisting = document.getElementById(`cycleModeExisting_${idx}`);
+    if (radioExisting) radioExisting.checked = true;
+
+    // Isi nama dokumen otomatis bila masih kosong
+    const namaInp = document.getElementById(`doc_nama_${idx}`);
+    if (namaInp && !namaInp.value.trim()) {
+        namaInp.value = cycle.judul_siklus || '';
+        updateCardTitlePreview(idx, namaInp.value);
+    }
+
+    // Sinkronkan Bidang jika tersedia pada siklus
+    const bidangSel = document.getElementById(`doc_bidang_${idx}`);
+    if (bidangSel && cycle.bidang_id) {
+        bidangSel.value = cycle.bidang_id;
+        if (typeof handleBatchCardBidangChange === 'function') {
+            handleBatchCardBidangChange(idx, cycle.bidang_id);
+        }
+    }
+
+    // Update badge keterhubungan di bawah nama dokumen
+    const badgeWrap = document.getElementById(`doc_cycle_linked_badge_${idx}`);
+    const badgeTitle = document.getElementById(`doc_cycle_linked_title_${idx}`);
+    if (badgeWrap) badgeWrap.style.display = 'flex';
+    if (badgeTitle) badgeTitle.textContent = cycle.judul_siklus || '';
+
+    renderCyclePickerOptions(idx, document.getElementById(`cycleSearchInput_${idx}`)?.value || '');
+    renderSelectedCycleSummary(idx, cycle.id);
+
+    if (typeof window.refreshBatchAddCardState === 'function') {
+        window.refreshBatchAddCardState();
+    }
+}
+
+function renderSelectedCycleSummary(idx, cycleId) {
+    const sumEl = document.getElementById(`cycleSelectedSummary_${idx}`);
+    if (!sumEl) return;
+    const cycle = EXISTING_CYCLES_DATA.find(c => String(c.id) === String(cycleId));
+    if (!cycle) {
+        sumEl.style.display = 'none';
+        sumEl.innerHTML = '';
+        return;
+    }
+
+    const stageMeta = [
+        { key: 'penetapan',    code: 'P1', label: 'Penetapan',    color: '#2563EB', bg: '#EFF6FF' },
+        { key: 'pelaksanaan',  code: 'P2', label: 'Pelaksanaan',  color: '#059669', bg: '#ECFDF5' },
+        { key: 'evaluasi',     code: 'E',  label: 'Evaluasi',     color: '#D97706', bg: '#FFFBEB' },
+        { key: 'pengendalian', code: 'P3', label: 'Pengendalian', color: '#7C3AED', bg: '#F5F3FF' },
+        { key: 'peningkatan',  code: 'P4', label: 'Peningkatan',  color: '#0891B2', bg: '#ECFEFF' }
+    ];
+
+    let chipsHtml = '';
+    stageMeta.forEach(sm => {
+        const st = cycle.stages ? cycle.stages[sm.key] : null;
+        const has = !!(st && st.has_doc);
+        chipsHtml += `<span class="badge rounded-pill px-2 py-1" style="font-size:0.68rem; background:${has ? sm.bg : '#F1F5F9'}; color:${has ? sm.color : '#94A3B8'}; border:1px solid ${has ? sm.color + '44' : '#CBD5E1'};">
+            ${has ? '<i class="fas fa-check-circle me-1"></i>' : '<i class="far fa-circle me-1"></i>'}${sm.label} (${sm.code})
+        </span> `;
+    });
+
+    sumEl.style.display = 'block';
+    sumEl.innerHTML = `
+        <div class="p-2.5 rounded-3 bg-white border border-primary border-opacity-50 shadow-2xs">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-1.5">
+                <div class="small fw-bold text-primary d-flex align-items-center gap-1.5">
+                    <i class="fas fa-link"></i>
+                    <span>Terhubung ke: ${escapeHtmlCycle(cycle.judul_siklus)}</span>
+                </div>
+                <button type="button" class="btn btn-xs btn-outline-danger rounded-pill px-2 py-0.5" style="font-size:0.68rem;" onclick="clearCardExistingCycle(${idx}, true)">
+                    <i class="fas fa-unlink me-1"></i>Lepas
+                </button>
+            </div>
+            <div class="d-flex flex-wrap gap-1">${chipsHtml}</div>
+        </div>
+    `;
+}
+
+function clearCardExistingCycle(idx, switchToNewRadio = true) {
+    const cycleInp = document.getElementById(`doc_cycle_id_${idx}`);
+    if (cycleInp) cycleInp.value = '';
+
+    const badgeWrap = document.getElementById(`doc_cycle_linked_badge_${idx}`);
+    if (badgeWrap) badgeWrap.style.display = 'none';
+
+    const sumEl = document.getElementById(`cycleSelectedSummary_${idx}`);
+    if (sumEl) {
+        sumEl.style.display = 'none';
+        sumEl.innerHTML = '';
+    }
+
+    if (switchToNewRadio) {
+        const radioNew = document.getElementById(`cycleModeNew_${idx}`);
+        if (radioNew) radioNew.checked = true;
+        const pickerWrap = document.getElementById(`cycleExistingPickerWrap_${idx}`);
+        if (pickerWrap) pickerWrap.style.display = 'none';
+    } else {
+        renderCyclePickerOptions(idx, document.getElementById(`cycleSearchInput_${idx}`)?.value || '');
+    }
+}
+
 function addNewDocCard(presetData = null) {
     try {
         const currentCards = document.querySelectorAll('.doc-batch-card');
@@ -2455,6 +2698,12 @@ function addNewDocCard(presetData = null) {
         // Render folder awal untuk kartu ini
         initCardFolders(currentIdx);
         renderCardFolders(currentIdx);
+
+        // Inisialisasi pemilih keterhubungan file PPEPP pada kartu ini
+        renderCyclePickerOptions(currentIdx, '');
+        if (presetData && presetData.cycle_id) {
+            renderSelectedCycleSummary(currentIdx, presetData.cycle_id);
+        }
 
         // Jika ada preset bidang, sinkronkan sub-bidang picker di kartu ini
         if (presetData && presetData.bidang_id) {

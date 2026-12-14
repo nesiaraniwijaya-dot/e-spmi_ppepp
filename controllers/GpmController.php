@@ -371,6 +371,7 @@ class GpmController extends Controller {
         $stmt->execute($params);
         $documents = $stmt->fetchAll();
         $this->attachFilesToDocs($documents);
+        $this->attachRelatedCycleInfo($documents);
 
         $startNum = $totalFiltered > 0 ? $offset + 1 : 0;
         $endNum = min($offset + $perPage, $totalFiltered);
@@ -1466,5 +1467,488 @@ class GpmController extends Controller {
             'perf'      => $perf,
             'isPrint'   => true
         ]);
+    }
+
+    /**
+     * Helper: Lampirkan informasi keterkaitan siklus PPEPP (cycle_id) pada daftar dokumen GPM
+     */
+    private function attachRelatedCycleInfo(array &$documents): void {
+        if (empty($documents)) return;
+
+        $cycleIds = [];
+        foreach ($documents as $d) {
+            if (!empty($d['cycle_id'])) {
+                $cycleIds[(int)$d['cycle_id']] = (int)$d['cycle_id'];
+            }
+        }
+
+        $cycleMap = [];
+        $cycleTitleMap = [];
+        if (!empty($cycleIds)) {
+            $placeholders = implode(',', array_fill(0, count($cycleIds), '?'));
+            $idVals = array_values($cycleIds);
+
+            $stmtC = $this->db->prepare("SELECT id, judul_siklus FROM ppepp_cycles WHERE id IN ({$placeholders}) AND deleted_at IS NULL");
+            $stmtC->execute($idVals);
+            foreach ($stmtC->fetchAll() as $cRow) {
+                $cycleTitleMap[(int)$cRow['id']] = $cRow['judul_siklus'];
+            }
+
+            $stmtD = $this->db->prepare("
+                SELECT id, cycle_id, LOWER(TRIM(siklus)) AS siklus
+                FROM ppepp_documents
+                WHERE cycle_id IN ({$placeholders}) AND deleted_at IS NULL
+                ORDER BY FIELD(LOWER(TRIM(siklus)), 'penetapan', 'pelaksanaan', 'evaluasi', 'pengendalian', 'peningkatan'), id ASC
+            ");
+            $stmtD->execute($idVals);
+            foreach ($stmtD->fetchAll() as $rDoc) {
+                $cid = (int)$rDoc['cycle_id'];
+                if (!isset($cycleMap[$cid])) {
+                    $cycleMap[$cid] = ['count' => 0, 'stages' => []];
+                }
+                $cycleMap[$cid]['count']++;
+                $st = $rDoc['siklus'];
+                if ($st && !in_array($st, $cycleMap[$cid]['stages'], true)) {
+                    $cycleMap[$cid]['stages'][] = $st;
+                }
+            }
+        }
+
+        foreach ($documents as &$doc) {
+            $cid = !empty($doc['cycle_id']) ? (int)$doc['cycle_id'] : 0;
+            if ($cid > 0 && isset($cycleMap[$cid])) {
+                $doc['cycle_title']        = $cycleTitleMap[$cid] ?? $doc['nama_dokumen'];
+                $doc['related_ppepp_count'] = $cycleMap[$cid]['count'];
+                $doc['related_stages']     = $cycleMap[$cid]['stages'];
+            } else {
+                $doc['cycle_title']        = $doc['nama_dokumen'];
+                $doc['related_ppepp_count'] = 1;
+                $doc['related_stages']     = [strtolower(trim($doc['siklus'] ?? ''))];
+            }
+        }
+        unset($doc);
+    }
+
+    /**
+     * Pindahkan Tahapan Siklus PPEPP Dokumen oleh GPM
+     */
+    public function moveSiklus(): void {
+        $docId        = !empty($_POST['document_id']) ? (int)$_POST['document_id'] : 0;
+        $targetSiklus = strtolower(trim($_POST['target_siklus'] ?? ''));
+        $alasan       = trim($_POST['alasan'] ?? '');
+        $isAjax       = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
+                        || (isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'application/json') !== false);
+
+        $allowedSiklus = ['penetapan', 'pelaksanaan', 'evaluasi', 'pengendalian', 'peningkatan'];
+        $siklusLabels = [
+            'penetapan'    => 'Penetapan (P1)',
+            'pelaksanaan'  => 'Pelaksanaan (P2)',
+            'evaluasi'     => 'Evaluasi (E)',
+            'pengendalian' => 'Pengendalian (P3)',
+            'peningkatan'  => 'Peningkatan (P4)',
+        ];
+
+        if (!$docId || !in_array($targetSiklus, $allowedSiklus, true)) {
+            $msg = 'Data dokumen atau tahapan siklus PPEPP tujuan tidak valid.';
+            if ($isAjax) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['success' => false, 'message' => $msg]);
+                exit;
+            }
+            Auth::setFlash('danger', $msg);
+            redirect('gpm/dokumen');
+            return;
+        }
+
+        $doc = $this->findDocWithScope($docId);
+        if (!$doc) {
+            $msg = 'Dokumen tidak ditemukan atau di luar wewenang GPM fakultas Anda.';
+            if ($isAjax) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['success' => false, 'message' => $msg]);
+                exit;
+            }
+            Auth::setFlash('danger', $msg);
+            redirect('gpm/dokumen');
+            return;
+        }
+
+        $oldSiklus = strtolower(trim($doc['siklus'] ?? ''));
+        if ($oldSiklus === $targetSiklus) {
+            $msg = 'Dokumen sudah berada pada tahapan ' . ($siklusLabels[$targetSiklus] ?? ucfirst($targetSiklus)) . '.';
+            if ($isAjax) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['success' => false, 'message' => $msg]);
+                exit;
+            }
+            Auth::setFlash('info', $msg);
+            redirect('gpm/dokumen');
+            return;
+        }
+
+        try {
+            $stmt = $this->db->prepare("UPDATE ppepp_documents SET siklus = ?, updated_at = NOW() WHERE id = ?");
+            $stmt->execute([$targetSiklus, $docId]);
+
+            $oldLabel = $siklusLabels[$oldSiklus] ?? ucfirst($oldSiklus);
+            $newLabel = $siklusLabels[$targetSiklus] ?? ucfirst($targetSiklus);
+            $logNote  = "GPM memindahkan tahapan siklus PPEPP dari {$oldLabel} ke {$newLabel}." . ($alasan !== '' ? " Alasan: {$alasan}" : '');
+
+            // Catat ke riwayat review agar transparan
+            try {
+                $user = Auth::user();
+                $reviewerId = Auth::id();
+                $reviewerName = ($user['name'] ?? 'GPM') . ' (GPM ' . ($this->fakultas['nama_fakultas'] ?? '') . ')';
+                $stmtLog = $this->db->prepare("
+                    INSERT INTO ppepp_review_logs (document_id, reviewer_id, reviewer_role, reviewer_name, tahap, status_sebelumnya, status_hasil, catatan, created_at)
+                    VALUES (?, ?, 'gpm', ?, 'gpm', ?, ?, ?, NOW())
+                ");
+                $stmtLog->execute([
+                    $docId,
+                    $reviewerId,
+                    $reviewerName,
+                    $doc['status_review'] ?? 'menunggu_review_gpm',
+                    $doc['status_review'] ?? 'menunggu_review_gpm',
+                    $logNote
+                ]);
+            } catch (\Throwable $e) {
+                // Jangan batalkan pemindahan jika log gagal
+            }
+
+            AuditLogger::log(
+                'UPDATE',
+                'Pindah Siklus PPEPP (GPM)',
+                (string)$docId,
+                $doc['nama_dokumen'],
+                ['siklus' => $oldSiklus],
+                ['siklus' => $targetSiklus, 'alasan' => $alasan]
+            );
+
+            $msg = "Dokumen \"{$doc['nama_dokumen']}\" berhasil dipindahkan dari {$oldLabel} ke {$newLabel}.";
+            if ($isAjax) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode([
+                    'success'       => true,
+                    'message'       => $msg,
+                    'document_id'   => $docId,
+                    'old_siklus'    => $oldSiklus,
+                    'target_siklus' => $targetSiklus
+                ]);
+                exit;
+            }
+            Auth::setFlash('success', $msg);
+            redirect('gpm/dokumen');
+        } catch (\Throwable $e) {
+            $msg = 'Gagal memindahkan tahapan siklus dokumen: ' . $e->getMessage();
+            if ($isAjax) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['success' => false, 'message' => $msg]);
+                exit;
+            }
+            Auth::setFlash('danger', $msg);
+            redirect('gpm/dokumen');
+        }
+    }
+
+    /**
+     * API JSON: Ambil daftar dokumen & berkas PPEPP yang saling terkait dalam satu siklus (cycle_id)
+     */
+    public function getRelatedDocuments(string $id): void {
+        header('Content-Type: application/json; charset=utf-8');
+        $docId = (int)$id;
+        $doc = $this->findDocWithScope($docId);
+        if (!$doc) {
+            echo json_encode(['success' => false, 'message' => 'Dokumen tidak ditemukan atau di luar cakupan GPM Anda.']);
+            exit;
+        }
+
+        $cycleId = !empty($doc['cycle_id']) ? (int)$doc['cycle_id'] : 0;
+        $cycleInfo = null;
+
+        if ($cycleId > 0) {
+            $stmtC = $this->db->prepare("
+                SELECT c.*, b.nama_bidang, sb.nama_sub_bidang
+                FROM ppepp_cycles c
+                LEFT JOIN bidang_standar b ON c.bidang_id = b.id
+                LEFT JOIN sub_bidang_standar sb ON c.sub_bidang_id = sb.id
+                WHERE c.id = ? AND c.deleted_at IS NULL
+            ");
+            $stmtC->execute([$cycleId]);
+            $cycleInfo = $stmtC->fetch() ?: null;
+
+            $stmtRel = $this->db->prepare("
+                SELECT d.*, b.nama_bidang, sb.nama_sub_bidang, p.nama_prodi, p.jenjang, f.nama_fakultas
+                FROM ppepp_documents d
+                LEFT JOIN bidang_standar b ON d.bidang_id = b.id
+                LEFT JOIN sub_bidang_standar sb ON d.sub_bidang_id = sb.id
+                LEFT JOIN prodis p ON d.prodi_id = p.id
+                LEFT JOIN fakultas f ON d.fakultas_id = f.id
+                WHERE d.cycle_id = ? AND d.deleted_at IS NULL
+                ORDER BY FIELD(LOWER(TRIM(d.siklus)), 'penetapan', 'pelaksanaan', 'evaluasi', 'pengendalian', 'peningkatan'), d.id ASC
+            ");
+            $stmtRel->execute([$cycleId]);
+            $relatedDocs = $stmtRel->fetchAll() ?: [];
+        } else {
+            $stmtRel = $this->db->prepare("
+                SELECT d.*, b.nama_bidang, sb.nama_sub_bidang, p.nama_prodi, p.jenjang, f.nama_fakultas
+                FROM ppepp_documents d
+                LEFT JOIN bidang_standar b ON d.bidang_id = b.id
+                LEFT JOIN sub_bidang_standar sb ON d.sub_bidang_id = sb.id
+                LEFT JOIN prodis p ON d.prodi_id = p.id
+                LEFT JOIN fakultas f ON d.fakultas_id = f.id
+                WHERE d.id = ? AND d.deleted_at IS NULL
+            ");
+            $stmtRel->execute([$docId]);
+            $relatedDocs = $stmtRel->fetchAll() ?: [];
+        }
+
+        $this->attachFilesToDocs($relatedDocs);
+
+        $stagesOrder = ['penetapan', 'pelaksanaan', 'evaluasi', 'pengendalian', 'peningkatan'];
+        $stageLabels = [
+            'penetapan'    => ['code' => 'P1', 'label' => 'Penetapan'],
+            'pelaksanaan'  => ['code' => 'P2', 'label' => 'Pelaksanaan'],
+            'evaluasi'     => ['code' => 'E',  'label' => 'Evaluasi'],
+            'pengendalian' => ['code' => 'P3', 'label' => 'Pengendalian'],
+            'peningkatan'  => ['code' => 'P4', 'label' => 'Peningkatan'],
+        ];
+
+        $stagesPresent = [];
+        $totalDownloadableFiles = 0;
+        $totalLinks = 0;
+        $formattedDocs = [];
+
+        foreach ($relatedDocs as $rd) {
+            $stKey = strtolower(trim($rd['siklus'] ?? ''));
+            if ($stKey && !in_array($stKey, $stagesPresent, true)) {
+                $stagesPresent[] = $stKey;
+            }
+
+            $filesOut = [];
+            $rdFiles = $rd['files'] ?? [];
+            if (empty($rdFiles) && !empty($rd['file_path']) && ($rd['jenis_upload'] ?? '') !== 'link') {
+                $rdFiles = [[
+                    'file_name'      => basename($rd['file_path']),
+                    'file_path'      => $rd['file_path'],
+                    'file_size'      => $rd['file_size'] ?? '',
+                    'file_extension' => $rd['file_extension'] ?? '',
+                    'file_category'  => '',
+                    'narasi'         => ''
+                ]];
+            }
+
+            foreach ($rdFiles as $f) {
+                $relPath = ltrim((string)($f['file_path'] ?? ''), '/\\');
+                $absPath = ROOT_PATH . '/' . $relPath;
+                $exists = ($relPath !== '' && is_file($absPath));
+                if ($exists) {
+                    $totalDownloadableFiles++;
+                }
+                $fMeta = get_portal_file_meta($f['file_path'] ?? '', $f['file_extension'] ?? '', $f['file_category'] ?? '');
+                $filesOut[] = [
+                    'name'        => $f['file_name'] ?? basename($relPath),
+                    'url'         => base_url($f['file_path']),
+                    'size'        => $f['file_size'] ?? '',
+                    'narasi'      => $f['narasi'] ?? '',
+                    'exists'      => $exists,
+                    'file_type'   => $fMeta['type'],
+                    'file_ext'    => $fMeta['ext'],
+                    'file_tag'    => $fMeta['tag'],
+                    'icon'        => $fMeta['icon'],
+                    'color_class' => $fMeta['color_class'],
+                ];
+            }
+
+            $linksOut = [];
+            $rdLinks = parse_external_links($rd['external_link'] ?? '');
+            foreach ($rdLinks as $l) {
+                $totalLinks++;
+                $linksOut[] = [
+                    'url'    => $l['url'] ?? '',
+                    'narasi' => $l['narasi'] ?? '',
+                ];
+            }
+
+            $formattedDocs[] = [
+                'id'               => (int)$rd['id'],
+                'is_current'       => ((int)$rd['id'] === $docId),
+                'nama_dokumen'     => $rd['nama_dokumen'],
+                'nomor_dokumen'    => $rd['nomor_dokumen'] ?? '',
+                'siklus'           => $stKey,
+                'siklus_code'      => $stageLabels[$stKey]['code'] ?? strtoupper($stKey),
+                'siklus_label'     => $stageLabels[$stKey]['label'] ?? ucfirst($stKey),
+                'tahun_akademik'   => $rd['tahun_akademik'] ?? '',
+                'nama_bidang'      => $rd['nama_bidang'] ?? '',
+                'status_review'    => $rd['status_review'] ?? '',
+                'status_badge_html'=> render_review_status_badge($rd['status_review'] ?? 'menunggu_review_gpm'),
+                'unit_label'       => !empty($rd['prodi_id']) ? trim(($rd['jenjang'] ?? '') . ' ' . ($rd['nama_prodi'] ?? '')) : ('Fakultas ' . ($rd['nama_fakultas'] ?? '')),
+                'files'            => $filesOut,
+                'links'            => $linksOut,
+            ];
+        }
+
+        echo json_encode([
+            'success'                  => true,
+            'document_id'              => $docId,
+            'cycle_id'                 => $cycleId,
+            'cycle_title'              => $cycleInfo['judul_siklus'] ?? $doc['nama_dokumen'],
+            'nama_bidang'              => $cycleInfo['nama_bidang'] ?? ($relatedDocs[0]['nama_bidang'] ?? ''),
+            'stages_order'             => $stagesOrder,
+            'stages_present'           => $stagesPresent,
+            'documents'                => $formattedDocs,
+            'total_documents'          => count($formattedDocs),
+            'total_downloadable_files' => $totalDownloadableFiles,
+            'total_links'              => $totalLinks,
+            'download_all_url'         => base_url('gpm/dokumen/download-related/' . $docId),
+        ]);
+        exit;
+    }
+
+    /**
+     * Download semua file fisik (dan daftar tautan GDrive jika ada) dari dokumen PPEPP yang saling terkait dalam format ZIP
+     */
+    public function downloadRelatedFiles(string $id): void {
+        $docId = (int)$id;
+        $doc = $this->findDocWithScope($docId);
+        if (!$doc) {
+            Auth::setFlash('danger', 'Dokumen tidak ditemukan atau di luar wewenang GPM fakultas Anda.');
+            redirect('gpm/dokumen');
+            return;
+        }
+
+        if (!class_exists('ZipArchive')) {
+            Auth::setFlash('danger', 'Ekstensi ZIP pada server tidak aktif sehingga unduh massal belum tersedia.');
+            redirect('gpm/dokumen');
+            return;
+        }
+
+        $cycleId = !empty($doc['cycle_id']) ? (int)$doc['cycle_id'] : 0;
+        $cycleTitle = $doc['nama_dokumen'];
+
+        if ($cycleId > 0) {
+            $stmtC = $this->db->prepare("SELECT judul_siklus FROM ppepp_cycles WHERE id = ? AND deleted_at IS NULL");
+            $stmtC->execute([$cycleId]);
+            $ct = $stmtC->fetchColumn();
+            if ($ct) $cycleTitle = $ct;
+
+            $stmtRel = $this->db->prepare("
+                SELECT * FROM ppepp_documents
+                WHERE cycle_id = ? AND deleted_at IS NULL
+                ORDER BY FIELD(LOWER(TRIM(siklus)), 'penetapan', 'pelaksanaan', 'evaluasi', 'pengendalian', 'peningkatan'), id ASC
+            ");
+            $stmtRel->execute([$cycleId]);
+            $relatedDocs = $stmtRel->fetchAll() ?: [];
+        } else {
+            $relatedDocs = [$doc];
+        }
+
+        $this->attachFilesToDocs($relatedDocs);
+
+        $stageFolderMap = [
+            'penetapan'    => '01_Penetapan',
+            'pelaksanaan'  => '02_Pelaksanaan',
+            'evaluasi'     => '03_Evaluasi',
+            'pengendalian' => '04_Pengendalian',
+            'peningkatan'  => '05_Peningkatan',
+        ];
+
+        $tmpZip = tempnam(sys_get_temp_dir(), 'ppepp_zip_');
+        $zip = new \ZipArchive();
+        if ($zip->open($tmpZip, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            @unlink($tmpZip);
+            Auth::setFlash('danger', 'Gagal membuat arsip ZIP untuk mengunduh berkas terkait.');
+            redirect('gpm/dokumen');
+            return;
+        }
+
+        $addedFiles = 0;
+        $usedPaths = [];
+        $linksLines = [];
+
+        foreach ($relatedDocs as $rd) {
+            $stKey = strtolower(trim($rd['siklus'] ?? ''));
+            $folder = $stageFolderMap[$stKey] ?? '00_Lainnya';
+            $rdFiles = $rd['files'] ?? [];
+
+            if (empty($rdFiles) && !empty($rd['file_path']) && ($rd['jenis_upload'] ?? '') !== 'link') {
+                $rdFiles = [[
+                    'file_name' => basename($rd['file_path']),
+                    'file_path' => $rd['file_path'],
+                ]];
+            }
+
+            foreach ($rdFiles as $f) {
+                $relPath = ltrim((string)($f['file_path'] ?? ''), '/\\');
+                $absPath = ROOT_PATH . '/' . $relPath;
+                if ($relPath === '' || !is_file($absPath)) {
+                    continue;
+                }
+                $origName = $f['file_name'] ?? basename($absPath);
+                $safeName = preg_replace('/[^\w\-. ()\[\]]+/u', '_', $origName);
+                if (pathinfo($safeName, PATHINFO_EXTENSION) === '') {
+                    $diskExt = pathinfo($absPath, PATHINFO_EXTENSION);
+                    if ($diskExt) $safeName .= '.' . $diskExt;
+                }
+
+                $entryPath = $folder . '/' . $safeName;
+                $counter = 1;
+                while (isset($usedPaths[strtolower($entryPath)])) {
+                    $base = pathinfo($safeName, PATHINFO_FILENAME);
+                    $ext  = pathinfo($safeName, PATHINFO_EXTENSION);
+                    $entryPath = $folder . '/' . $base . '_' . $counter . ($ext ? '.' . $ext : '');
+                    $counter++;
+                }
+                $usedPaths[strtolower($entryPath)] = true;
+
+                if ($zip->addFile($absPath, $entryPath)) {
+                    $addedFiles++;
+                }
+            }
+
+            $rdLinks = parse_external_links($rd['external_link'] ?? '');
+            foreach ($rdLinks as $lIdx => $l) {
+                if (!empty($l['url'])) {
+                    $linksLines[] = "[{$folder}] {$rd['nama_dokumen']}" . (!empty($l['narasi']) ? " - {$l['narasi']}" : '') . "\n  URL: {$l['url']}";
+                }
+            }
+        }
+
+        if (!empty($linksLines)) {
+            $txtContent = "DAFTAR TAUTAN GOOGLE DRIVE TERKAIT SIKLUS PPEPP\n"
+                        . "Judul Siklus: {$cycleTitle}\n"
+                        . str_repeat('=', 60) . "\n\n"
+                        . implode("\n\n", $linksLines) . "\n";
+            $zip->addFromString('Daftar_Tautan_Google_Drive.txt', $txtContent);
+            $addedFiles++;
+        }
+
+        $zip->close();
+
+        if ($addedFiles === 0) {
+            @unlink($tmpZip);
+            Auth::setFlash('warning', 'Tidak ada berkas fisik atau tautan yang dapat diunduh pada siklus dokumen ini.');
+            redirect('gpm/dokumen');
+            return;
+        }
+
+        $safeZipName = preg_replace('/[^a-zA-Z0-9_\-]+/', '_', $cycleTitle);
+        $safeZipName = trim($safeZipName, '_');
+        if ($safeZipName === '') $safeZipName = 'Dokumen_' . $docId;
+        $safeZipName = substr($safeZipName, 0, 60);
+        $downloadFilename = 'PPEPP_Terkait_' . $safeZipName . '.zip';
+
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+
+        header('Content-Type: application/zip');
+        header('Content-Disposition: attachment; filename="' . $downloadFilename . '"');
+        header('Content-Length: ' . filesize($tmpZip));
+        header('Pragma: no-cache');
+        header('Expires: 0');
+
+        readfile($tmpZip);
+        @unlink($tmpZip);
+        exit;
     }
 }

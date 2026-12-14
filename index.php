@@ -210,6 +210,9 @@ $router->get('gpm/dokumen/arsip', ['GpmController', 'arsip']);
 // GPM Review Submission
 $router->post('gpm/review/submit', ['GpmController', 'submitReview']);
 $router->post('gpm/review/forward-lpm', ['GpmController', 'forwardLpmRevision']);
+$router->post('gpm/dokumen/move-siklus', ['GpmController', 'moveSiklus']);
+$router->get('gpm/dokumen/related/{id:\d+}', ['GpmController', 'getRelatedDocuments']);
+$router->get('gpm/dokumen/download-related/{id:\d+}', ['GpmController', 'downloadRelatedFiles']);
 
 // GPM Master Standar Mutu (Fakultas & Prodi Binaan)
 $router->get('gpm/master-standar', ['GpmController', 'masterStandar']);

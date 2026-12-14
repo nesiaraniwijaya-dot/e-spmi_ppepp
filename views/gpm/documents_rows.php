@@ -207,9 +207,57 @@ if (!empty($documents)):
                                     <?php endif; ?>
                                 </td>
 
-                                <!-- Siklus PPEPP -->
-                                <td class="align-top py-3 text-nowrap" style="width: 165px; min-width: 160px; white-space: nowrap;">
-                                    <?= siklus_badge($doc['siklus']) ?>
+                                <!-- Siklus PPEPP & Keterkaitan -->
+                                <td class="align-top py-3" style="width: 185px; min-width: 175px;">
+                                    <?php
+                                    $curSiklusKey = strtolower(trim($doc['siklus'] ?? ''));
+                                    $relCount     = (int)($doc['related_ppepp_count'] ?? 1);
+                                    $relStages    = $doc['related_stages'] ?? [$curSiklusKey];
+                                    $stageCodeMap = [
+                                        'penetapan'    => ['P1', '#2563EB', '#EFF6FF'],
+                                        'pelaksanaan'  => ['P2', '#059669', '#ECFDF5'],
+                                        'evaluasi'     => ['E',  '#D97706', '#FFFBEB'],
+                                        'pengendalian' => ['P3', '#7C3AED', '#F5F3FF'],
+                                        'peningkatan'  => ['P4', '#0891B2', '#ECFEFF'],
+                                    ];
+                                    ?>
+                                    <div class="d-flex flex-column align-items-start gap-1.5">
+                                        <div><?= siklus_badge($doc['siklus']) ?></div>
+
+                                        <!-- Tombol Pindahkan Tahapan Siklus PPEPP -->
+                                        <button type="button"
+                                                class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0.5 d-inline-flex align-items-center gap-1 shadow-2xs"
+                                                style="font-size: 0.68rem;"
+                                                title="Pindahkan dokumen ke tahapan siklus PPEPP lain"
+                                                onclick="openGpmMoveSiklusModal(<?= (int)$doc['id'] ?>, <?= htmlspecialchars(json_encode($doc['nama_dokumen']), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($curSiklusKey), ENT_QUOTES, 'UTF-8') ?>)">
+                                            <i class="fas fa-right-left text-primary"></i>
+                                            <span>Pindah Siklus</span>
+                                        </button>
+
+                                        <!-- Tombol Lihat Keterkaitan PPEPP & Download Semua -->
+                                        <button type="button"
+                                                class="btn btn-xs rounded-pill px-2 py-0.5 d-inline-flex align-items-center gap-1 shadow-2xs border"
+                                                style="font-size: 0.68rem; background: <?= $relCount > 1 ? '#EFF6FF' : '#F8FAFC' ?>; color: <?= $relCount > 1 ? '#1D4ED8' : '#475569' ?>; border-color: <?= $relCount > 1 ? '#BFDBFE' : '#CBD5E1' ?> !important;"
+                                                title="Lihat dokumen PPEPP yang saling terkait &amp; unduh seluruh berkas"
+                                                onclick="openGpmRelatedPpeppModal(<?= (int)$doc['id'] ?>)">
+                                            <i class="fas fa-diagram-project"></i>
+                                            <span>Terkait PPEPP (<?= $relCount ?>)</span>
+                                        </button>
+
+                                        <?php if ($relCount > 1 && !empty($relStages)): ?>
+                                            <div class="d-flex flex-wrap gap-1 mt-0.5">
+                                                <?php foreach ($relStages as $rSt):
+                                                    if (!isset($stageCodeMap[$rSt])) continue;
+                                                    [$stCode, $stCol, $stBg] = $stageCodeMap[$rSt];
+                                                ?>
+                                                    <span class="badge rounded-pill px-1.5 py-0.5 fw-bold"
+                                                          style="font-size: 0.6rem; background: <?= $stBg ?>; color: <?= $stCol ?>; border: 1px solid <?= $stCol ?>33;">
+                                                        <?= $stCode ?>
+                                                    </span>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    </div>
                                 </td>
 
                                 <!-- Bidang Standar -->

@@ -568,6 +568,399 @@ function renderGpmPagination(totalPages, currentPage) {
 
     nav.innerHTML = html;
 }
+
+// ============================================================
+// GPM: PINDAH TAHAPAN SIKLUS PPEPP DOKUMEN
+// ============================================================
+const GPM_SIKLUS_LABELS = {
+    penetapan: 'Penetapan (P1)',
+    pelaksanaan: 'Pelaksanaan (P2)',
+    evaluasi: 'Evaluasi (E)',
+    pengendalian: 'Pengendalian (P3)',
+    peningkatan: 'Peningkatan (P4)'
+};
+
+function openGpmMoveSiklusModal(docId, docName, currentSiklus) {
+    document.getElementById('moveSiklusDocId').value = docId;
+    document.getElementById('moveSiklusDocName').textContent = docName || '-';
+    document.getElementById('moveSiklusCurrentLabel').textContent = GPM_SIKLUS_LABELS[currentSiklus] || currentSiklus;
+    document.getElementById('moveSiklusAlasan').value = '';
+
+    document.querySelectorAll('input[name="target_siklus"]').forEach(radio => {
+        const card = radio.closest('.move-siklus-option');
+        const isCurrent = (radio.value === currentSiklus);
+        radio.checked = false;
+        radio.disabled = isCurrent;
+        if (card) {
+            card.classList.toggle('opacity-50', isCurrent);
+            card.style.pointerEvents = isCurrent ? 'none' : '';
+            const curBadge = card.querySelector('.current-stage-tag');
+            if (curBadge) curBadge.classList.toggle('d-none', !isCurrent);
+        }
+    });
+
+    const modalEl = document.getElementById('gpmMoveSiklusModal');
+    if (modalEl) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+}
+
+function submitGpmMoveSiklus(evt) {
+    evt.preventDefault();
+    const form = evt.target;
+    const selected = form.querySelector('input[name="target_siklus"]:checked');
+    if (!selected) {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ icon: 'warning', title: 'Pilih Tahapan Tujuan', text: 'Silakan pilih tahapan siklus PPEPP tujuan terlebih dahulu.', confirmButtonColor: '#2563EB' });
+        } else {
+            alert('Silakan pilih tahapan siklus PPEPP tujuan terlebih dahulu.');
+        }
+        return;
+    }
+
+    const submitBtn = document.getElementById('btnSubmitMoveSiklus');
+    const origHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1.5"></span> Memindahkan...';
+    }
+
+    const fd = new FormData(form);
+    fetch('<?= base_url("gpm/dokumen/move-siklus") ?>', {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+        body: fd
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = origHtml;
+        }
+        if (data.success) {
+            const modalEl = document.getElementById('gpmMoveSiklusModal');
+            if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Siklus Berhasil Dipindahkan',
+                    text: data.message,
+                    timer: 2200,
+                    showConfirmButton: false
+                });
+            }
+            fetchGpmData(gpmCurrentPage);
+        } else {
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({ icon: 'error', title: 'Gagal Memindahkan', text: data.message || 'Terjadi kesalahan.', confirmButtonColor: '#2563EB' });
+            } else {
+                alert(data.message || 'Gagal memindahkan tahapan siklus.');
+            }
+        }
+    })
+    .catch(() => {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = origHtml;
+        }
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ icon: 'error', title: 'Koneksi Bermasalah', text: 'Tidak dapat menghubungi server. Silakan coba lagi.', confirmButtonColor: '#2563EB' });
+        } else {
+            alert('Tidak dapat menghubungi server.');
+        }
+    });
+}
+
+// ============================================================
+// GPM: LIHAT KETERKAITAN PPEPP & DOWNLOAD SEMUA BERKAS TERKAIT
+// ============================================================
+function escapeHtmlGpm(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+function openGpmRelatedPpeppModal(docId) {
+    const modalEl = document.getElementById('gpmRelatedPpeppModal');
+    const bodyEl  = document.getElementById('gpmRelatedModalBody');
+    const titleEl = document.getElementById('gpmRelatedCycleTitle');
+    const subEl   = document.getElementById('gpmRelatedCycleSub');
+    const dlTop   = document.getElementById('gpmRelatedDownloadAllTop');
+    const dlBot   = document.getElementById('gpmRelatedDownloadAllBottom');
+
+    if (titleEl) titleEl.textContent = 'Memuat Keterkaitan PPEPP...';
+    if (subEl) subEl.textContent = '';
+    if (dlTop) dlTop.classList.add('d-none');
+    if (dlBot) dlBot.classList.add('d-none');
+    if (bodyEl) {
+        bodyEl.innerHTML = '<div class="text-center py-5 text-muted"><div class="spinner-border text-primary mb-2"></div><div class="small fw-semibold">Mengambil daftar dokumen &amp; berkas PPEPP terkait...</div></div>';
+    }
+
+    if (modalEl) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+
+    fetch('<?= base_url("gpm/dokumen/related/") ?>' + docId, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (!data.success) {
+            if (bodyEl) bodyEl.innerHTML = '<div class="alert alert-danger rounded-3 mb-0">' + escapeHtmlGpm(data.message || 'Gagal memuat data.') + '</div>';
+            return;
+        }
+
+        if (titleEl) titleEl.textContent = data.cycle_title || 'Keterkaitan Siklus PPEPP';
+        if (subEl) {
+            subEl.innerHTML = (data.nama_bidang ? '<i class="fas fa-bookmark me-1"></i>' + escapeHtmlGpm(data.nama_bidang) + ' &bull; ' : '')
+                + '<strong>' + (data.total_documents || 0) + '</strong> Dokumen Terkait &bull; '
+                + '<strong>' + (data.total_downloadable_files || 0) + '</strong> Berkas Fisik'
+                + (data.total_links > 0 ? ' &bull; <strong>' + data.total_links + '</strong> Tautan GDrive' : '');
+        }
+
+        const canDownloadAll = (data.total_downloadable_files > 0 || data.total_links > 0);
+        [dlTop, dlBot].forEach(btn => {
+            if (!btn) return;
+            if (canDownloadAll) {
+                btn.href = data.download_all_url;
+                btn.classList.remove('d-none');
+            } else {
+                btn.classList.add('d-none');
+            }
+        });
+
+        const stageDefs = [
+            { key: 'penetapan',    code: 'P1', label: 'Penetapan',    color: '#2563EB', bg: '#EFF6FF' },
+            { key: 'pelaksanaan',  code: 'P2', label: 'Pelaksanaan',  color: '#059669', bg: '#ECFDF5' },
+            { key: 'evaluasi',     code: 'E',  label: 'Evaluasi',     color: '#D97706', bg: '#FFFBEB' },
+            { key: 'pengendalian', code: 'P3', label: 'Pengendalian', color: '#7C3AED', bg: '#F5F3FF' },
+            { key: 'peningkatan',  code: 'P4', label: 'Peningkatan',  color: '#0891B2', bg: '#ECFEFF' }
+        ];
+        const presentSet = new Set(data.stages_present || []);
+
+        let html = '<div class="mb-4 p-3 rounded-4 border bg-light">';
+        html += '<div class="small fw-bold text-secondary text-uppercase mb-2" style="font-size:0.7rem; letter-spacing:0.5px;"><i class="fas fa-route text-primary me-1"></i> Peta Kelengkapan Rantai Siklus PPEPP</div>';
+        html += '<div class="row g-2">';
+        stageDefs.forEach(st => {
+            const hasStage = presentSet.has(st.key);
+            html += `<div class="col">
+                <div class="p-2 rounded-3 text-center border h-100" style="background:${hasStage ? st.bg : '#FFFFFF'}; border-color:${hasStage ? st.color + '55' : '#E2E8F0'} !important;">
+                    <div class="fw-bold" style="font-size:0.78rem; color:${hasStage ? st.color : '#94A3B8'};">${st.code}</div>
+                    <div class="small fw-semibold text-truncate" style="font-size:0.72rem; color:${hasStage ? '#0F172A' : '#94A3B8'};">${st.label}</div>
+                    <div class="mt-1">
+                        ${hasStage
+                            ? '<span class="badge rounded-pill" style="font-size:0.62rem; background:' + st.color + '; color:#fff;"><i class="fas fa-check me-0.5"></i>Terisi</span>'
+                            : '<span class="badge rounded-pill bg-light text-muted border" style="font-size:0.62rem;">Belum Ada</span>'}
+                    </div>
+                </div>
+            </div>`;
+        });
+        html += '</div></div>';
+
+        if (!data.documents || data.documents.length === 0) {
+            html += '<div class="text-center text-muted py-4 small">Belum ada dokumen terkait pada siklus ini.</div>';
+        } else {
+            html += '<div class="d-flex flex-column gap-3">';
+            data.documents.forEach(d => {
+                const stDef = stageDefs.find(x => x.key === d.siklus) || { code: d.siklus_code, label: d.siklus_label, color: '#475569', bg: '#F8FAFC' };
+                html += `<div class="card border rounded-4 shadow-2xs overflow-hidden" style="border-color:${d.is_current ? stDef.color : '#E2E8F0'} !important;">
+                    <div class="card-header px-3.5 py-2.5 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background:${d.is_current ? stDef.bg : '#F8FAFC'};">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="badge rounded-pill px-2.5 py-1 fw-bold" style="background:${stDef.color}; color:#fff; font-size:0.72rem;">${escapeHtmlGpm(stDef.label)} (${escapeHtmlGpm(stDef.code)})</span>
+                            <span class="fw-bold text-dark" style="font-size:0.88rem;">${escapeHtmlGpm(d.nama_dokumen)}</span>
+                            ${d.is_current ? '<span class="badge bg-dark text-white rounded-pill px-2 py-0.5" style="font-size:0.65rem;">Dokumen Dipilih</span>' : ''}
+                        </div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            ${d.tahun_akademik ? '<span class="badge bg-white text-secondary border rounded-pill px-2 py-0.5" style="font-size:0.7rem;">TA ' + escapeHtmlGpm(d.tahun_akademik) + '</span>' : ''}
+                            ${d.status_badge_html || ''}
+                        </div>
+                    </div>
+                    <div class="card-body p-3">`;
+
+                const hasFiles = d.files && d.files.length > 0;
+                const hasLinks = d.links && d.links.length > 0;
+
+                if (hasFiles) {
+                    html += '<div class="d-flex flex-column gap-2">';
+                    d.files.forEach(f => {
+                        html += `<div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 p-2.5 rounded-3 border bg-white">
+                            <div class="d-flex align-items-center gap-2.5 min-w-0">
+                                <i class="${escapeHtmlGpm(f.icon)} ${escapeHtmlGpm(f.color_class)} fa-lg flex-shrink-0"></i>
+                                <div class="min-w-0">
+                                    <div class="fw-semibold text-dark text-break small">${escapeHtmlGpm(f.name)}</div>
+                                    <div class="text-muted" style="font-size:0.7rem;">
+                                        ${escapeHtmlGpm(f.file_tag)}${f.size ? ' &bull; ' + escapeHtmlGpm(f.size) : ''}
+                                        ${!f.exists ? ' &bull; <span class="text-danger">Berkas tidak ditemukan di server</span>' : ''}
+                                    </div>
+                                    ${f.narasi ? '<div class="text-muted fst-italic mt-0.5" style="font-size:0.72rem;">' + escapeHtmlGpm(f.narasi) + '</div>' : ''}
+                                </div>
+                            </div>
+                            <div class="d-flex align-items-center gap-1.5 flex-shrink-0">
+                                ${f.exists ? `
+                                    <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-1 fw-semibold"
+                                            data-bs-toggle="modal" data-bs-target="#pdfPreviewModal"
+                                            data-pdf-url="${escapeHtmlGpm(f.url)}"
+                                            data-file-type="${escapeHtmlGpm(f.file_type)}"
+                                            data-file-ext="${escapeHtmlGpm(f.file_ext)}"
+                                            data-doc-title="${escapeHtmlGpm(f.name)}"
+                                            data-doc-narasi="${escapeHtmlGpm(f.narasi)}"
+                                            data-doc-ta="${escapeHtmlGpm(d.tahun_akademik)}"
+                                            data-public-limit="0" data-can-download="1" data-can-access="1">
+                                        <i class="fas fa-eye me-1"></i>Pratinjau
+                                    </button>
+                                    <a href="${escapeHtmlGpm(f.url)}" download="${escapeHtmlGpm(f.name)}" target="_blank" class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-1 fw-semibold">
+                                        <i class="fas fa-download me-1"></i>Unduh
+                                    </a>
+                                ` : ''}
+                            </div>
+                        </div>`;
+                    });
+                    html += '</div>';
+                }
+
+                if (hasLinks) {
+                    html += '<div class="d-flex flex-column gap-2 ' + (hasFiles ? 'mt-2' : '') + '">';
+                    d.links.forEach((l, lIdx) => {
+                        html += `<div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 p-2.5 rounded-3 border bg-light">
+                            <div class="d-flex align-items-center gap-2.5 min-w-0">
+                                <i class="fab fa-google-drive text-primary fa-lg flex-shrink-0"></i>
+                                <div class="min-w-0">
+                                    <div class="fw-semibold text-dark small text-break">${escapeHtmlGpm(l.narasi || ('Tautan Google Drive #' + (lIdx + 1)))}</div>
+                                    <div class="text-muted text-truncate" style="font-size:0.7rem; max-width:460px;">${escapeHtmlGpm(l.url)}</div>
+                                </div>
+                            </div>
+                            <a href="${escapeHtmlGpm(l.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-1 fw-semibold flex-shrink-0">
+                                <i class="fas fa-arrow-up-right-from-square me-1"></i>Buka Tautan
+                            </a>
+                        </div>`;
+                    });
+                    html += '</div>';
+                }
+
+                if (!hasFiles && !hasLinks) {
+                    html += '<div class="text-muted small fst-italic">Belum ada berkas atau tautan pada dokumen ini.</div>';
+                }
+
+                html += '</div></div>';
+            });
+            html += '</div>';
+        }
+
+        if (bodyEl) bodyEl.innerHTML = html;
+    })
+    .catch(() => {
+        if (bodyEl) bodyEl.innerHTML = '<div class="alert alert-danger rounded-3 mb-0">Gagal menghubungi server untuk memuat dokumen terkait.</div>';
+    });
+}
 </script>
+
+<!-- Modal: Pindah Tahapan Siklus PPEPP oleh GPM -->
+<div class="modal fade" id="gpmMoveSiklusModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg overflow-hidden">
+            <div class="modal-header border-0 px-4 py-3 text-white" style="background: linear-gradient(135deg, #0A192F 0%, #1E3E62 100%);">
+                <div class="d-flex align-items-center gap-2.5">
+                    <div class="p-2 rounded-3 bg-white bg-opacity-10 text-info d-flex align-items-center justify-content-center">
+                        <i class="fas fa-right-left"></i>
+                    </div>
+                    <div>
+                        <h6 class="modal-title fw-bold text-white mb-0">Pindahkan Tahapan Siklus PPEPP</h6>
+                        <div class="text-white-50" style="font-size: 0.72rem;">Ubah klasifikasi tahapan siklus dokumen secara langsung</div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="gpmMoveSiklusForm" onsubmit="submitGpmMoveSiklus(event)">
+                <input type="hidden" name="document_id" id="moveSiklusDocId" value="">
+                <div class="modal-body p-4">
+                    <div class="p-3 rounded-3 bg-light border mb-3">
+                        <div class="small text-muted" style="font-size: 0.72rem;">Dokumen:</div>
+                        <div class="fw-bold text-dark small mb-1" id="moveSiklusDocName">-</div>
+                        <div class="small text-muted" style="font-size: 0.74rem;">
+                            Tahapan saat ini: <strong class="text-primary" id="moveSiklusCurrentLabel">-</strong>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-dark text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.5px;">
+                            Pilih Tahapan Siklus Tujuan <span class="text-danger">*</span>
+                        </label>
+                        <div class="d-flex flex-column gap-2">
+                            <?php
+                            $gpmMoveOptions = [
+                                'penetapan'    => ['P1', 'Penetapan',    '#2563EB', '#EFF6FF'],
+                                'pelaksanaan'  => ['P2', 'Pelaksanaan',  '#059669', '#ECFDF5'],
+                                'evaluasi'     => ['E',  'Evaluasi',     '#D97706', '#FFFBEB'],
+                                'pengendalian' => ['P3', 'Pengendalian', '#7C3AED', '#F5F3FF'],
+                                'peningkatan'  => ['P4', 'Peningkatan',  '#0891B2', '#ECFEFF'],
+                            ];
+                            foreach ($gpmMoveOptions as $optKey => [$optCode, $optLabel, $optCol, $optBg]):
+                            ?>
+                                <label class="move-siklus-option d-flex align-items-center justify-content-between p-2.5 rounded-3 border cursor-pointer" style="border-color: #E2E8F0;">
+                                    <div class="d-flex align-items-center gap-2.5">
+                                        <input type="radio" name="target_siklus" value="<?= $optKey ?>" class="form-check-input m-0">
+                                        <span class="badge rounded-pill px-2 py-0.5 fw-bold" style="background: <?= $optBg ?>; color: <?= $optCol ?>; border: 1px solid <?= $optCol ?>44; font-size: 0.7rem;"><?= $optCode ?></span>
+                                        <span class="fw-semibold text-dark small"><?= $optLabel ?></span>
+                                    </div>
+                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill current-stage-tag d-none" style="font-size: 0.66rem;">Saat Ini</span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+
+                    <div class="mb-0">
+                        <label for="moveSiklusAlasan" class="form-label small fw-semibold text-secondary">Catatan Pemindahan (Opsional)</label>
+                        <textarea name="alasan" id="moveSiklusAlasan" rows="2" class="form-control form-control-sm rounded-3" placeholder="Tuliskan alasan pemindahan tahapan siklus jika diperlukan..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top px-4 py-3">
+                    <button type="button" class="btn btn-light btn-sm rounded-pill px-3.5 fw-semibold" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" id="btnSubmitMoveSiklus" class="btn btn-primary bg-scu-blue border-0 btn-sm rounded-pill px-4 fw-semibold shadow-xs">
+                        <i class="fas fa-right-left me-1.5"></i> Pindahkan Siklus
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Keterkaitan Siklus PPEPP & Download Semua File Terkait -->
+<div class="modal fade" id="gpmRelatedPpeppModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow-lg overflow-hidden">
+            <div class="modal-header border-0 px-4 py-3 text-white d-flex flex-wrap align-items-center justify-content-between gap-2" style="background: linear-gradient(135deg, #0A192F 0%, #1E3E62 100%);">
+                <div class="d-flex align-items-center gap-2.5 min-w-0">
+                    <div class="p-2 rounded-3 bg-white bg-opacity-10 text-info d-flex align-items-center justify-content-center flex-shrink-0">
+                        <i class="fas fa-diagram-project fa-lg"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h6 class="modal-title fw-bold text-white mb-0 text-truncate" id="gpmRelatedCycleTitle">Keterkaitan Siklus PPEPP</h6>
+                        <div class="text-white-50 small" id="gpmRelatedCycleSub" style="font-size: 0.74rem;"></div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <a href="#" id="gpmRelatedDownloadAllTop" class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-3.5 py-1.5 shadow-xs d-none d-inline-flex align-items-center gap-1.5">
+                        <i class="fas fa-file-zipper"></i>
+                        <span>Download Semua File Terkait (.ZIP)</span>
+                    </a>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+            </div>
+            <div class="modal-body p-4" id="gpmRelatedModalBody">
+                <!-- Diisi dinamis via AJAX -->
+            </div>
+            <div class="modal-footer border-top px-4 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <a href="#" id="gpmRelatedDownloadAllBottom" class="btn btn-sm btn-primary bg-scu-blue border-0 fw-semibold rounded-pill px-4 py-2 shadow-xs d-none d-inline-flex align-items-center gap-1.5">
+                    <i class="fas fa-file-zipper"></i>
+                    <span>Download Semua File Terkait (.ZIP)</span>
+                </a>
+                <button type="button" class="btn btn-light btn-sm rounded-pill px-4 fw-semibold ms-auto" data-bs-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <?php require_once ROOT_PATH . '/views/layouts/footer.php'; ?>
