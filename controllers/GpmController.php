@@ -1598,9 +1598,9 @@ class GpmController extends Controller {
             try {
                 $user = Auth::user();
                 $reviewerId = Auth::id();
-                $reviewerName = ($user['name'] ?? 'GPM') . ' (GPM ' . ($this->fakultas['nama_fakultas'] ?? '') . ')';
+                $reviewerName = (Auth::name() ?: ($user['name'] ?? 'GPM')) . ' (GPM ' . ($this->fakultas['nama_fakultas'] ?? '') . ')';
                 $stmtLog = $this->db->prepare("
-                    INSERT INTO ppepp_review_logs (document_id, reviewer_id, reviewer_role, reviewer_name, tahap, status_sebelumnya, status_hasil, catatan, created_at)
+                    INSERT INTO ppepp_document_reviews (document_id, reviewer_id, reviewer_role, reviewer_name, tahap, status_sebelumnya, status_hasil, catatan, created_at)
                     VALUES (?, ?, 'gpm', ?, 'gpm', ?, ?, ?, NOW())
                 ");
                 $stmtLog->execute([

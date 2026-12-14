@@ -824,17 +824,33 @@ function openGpmRelatedPpeppModal(docId) {
                 if (hasLinks) {
                     html += '<div class="d-flex flex-column gap-2 ' + (hasFiles ? 'mt-2' : '') + '">';
                     d.links.forEach((l, lIdx) => {
+                        const rawLUrl = String(l.url || '').trim();
+                        const normLUrl = /^https?:\/\//i.test(rawLUrl) ? rawLUrl : ('https://' + rawLUrl.replace(/^\/+/, ''));
+                        const linkLabel = l.narasi || ('Tautan Google Drive #' + (lIdx + 1));
                         html += `<div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 p-2.5 rounded-3 border bg-light">
                             <div class="d-flex align-items-center gap-2.5 min-w-0">
                                 <i class="fab fa-google-drive text-primary fa-lg flex-shrink-0"></i>
                                 <div class="min-w-0">
-                                    <div class="fw-semibold text-dark small text-break">${escapeHtmlGpm(l.narasi || ('Tautan Google Drive #' + (lIdx + 1)))}</div>
-                                    <div class="text-muted text-truncate" style="font-size:0.7rem; max-width:460px;">${escapeHtmlGpm(l.url)}</div>
+                                    <div class="fw-semibold text-dark small text-break">${escapeHtmlGpm(linkLabel)}</div>
+                                    <div class="text-muted text-truncate" style="font-size:0.7rem; max-width:460px;">${escapeHtmlGpm(normLUrl)}</div>
                                 </div>
                             </div>
-                            <a href="${escapeHtmlGpm(l.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-1 fw-semibold flex-shrink-0">
-                                <i class="fas fa-arrow-up-right-from-square me-1"></i>Buka Tautan
-                            </a>
+                            <div class="d-flex align-items-center gap-1.5 flex-shrink-0">
+                                <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-1 fw-semibold"
+                                        data-bs-toggle="modal" data-bs-target="#pdfPreviewModal"
+                                        data-doc-id="${escapeHtmlGpm(d.id)}"
+                                        data-is-link="1"
+                                        data-link-url="${escapeHtmlGpm(normLUrl)}"
+                                        data-doc-title="${escapeHtmlGpm(d.nama_dokumen + ' (' + linkLabel + ')')}"
+                                        data-doc-narasi="${escapeHtmlGpm(l.narasi || '')}"
+                                        data-doc-ta="${escapeHtmlGpm(d.tahun_akademik)}"
+                                        data-can-access="1" data-can-download="1">
+                                    <i class="fas fa-eye me-1"></i>Pratinjau
+                                </button>
+                                <a href="${escapeHtmlGpm(normLUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-1 fw-semibold">
+                                    <i class="fas fa-arrow-up-right-from-square me-1"></i>Buka Tautan
+                                </a>
+                            </div>
                         </div>`;
                     });
                     html += '</div>';
