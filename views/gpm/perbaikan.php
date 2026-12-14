@@ -564,9 +564,7 @@ $renderPerbaikanAttachmentCell = function($doc) {
                                                         <i class="fas fa-rotate-left"></i>
                                                         <span>Tindak Lanjut Unit:</span>
                                                     </div>
-                                                    <div class="text-dark" style="line-height: 1.4; white-space: pre-wrap;">
-                                                        <?= nl2br(htmlspecialchars($doc['catatan_perbaikan_unit'])) ?>
-                                                    </div>
+                                                    <div class="text-dark" style="line-height: 1.4; white-space: normal; overflow-wrap: anywhere;"><?= render_clean_multiline_text($doc['catatan_perbaikan_unit']) ?></div>
                                                 </div>
                                             <?php endif; ?>
                                         </td>
@@ -749,9 +747,7 @@ $renderPerbaikanAttachmentCell = function($doc) {
                                                         <i class="fas fa-rotate-left"></i>
                                                         <span>Tindak Lanjut Unit:</span>
                                                     </div>
-                                                    <div class="text-dark" style="line-height: 1.4; white-space: pre-wrap;">
-                                                        <?= nl2br(htmlspecialchars($doc['catatan_perbaikan_unit'])) ?>
-                                                    </div>
+                                                    <div class="text-dark" style="line-height: 1.4; white-space: normal; overflow-wrap: anywhere;"><?= render_clean_multiline_text($doc['catatan_perbaikan_unit']) ?></div>
                                                 </div>
                                             <?php endif; ?>
                                         </td>
@@ -943,9 +939,7 @@ $renderPerbaikanAttachmentCell = function($doc) {
                                                         <i class="fas fa-rotate-left"></i>
                                                         <span>Tindak Lanjut Unit:</span>
                                                     </div>
-                                                    <div class="text-dark" style="line-height: 1.4; white-space: pre-wrap;">
-                                                        <?= nl2br(htmlspecialchars($doc['catatan_perbaikan_unit'])) ?>
-                                                    </div>
+                                                    <div class="text-dark" style="line-height: 1.4; white-space: normal; overflow-wrap: anywhere;"><?= render_clean_multiline_text($doc['catatan_perbaikan_unit']) ?></div>
                                                 </div>
                                             <?php endif; ?>
                                         </td>
@@ -1129,9 +1123,7 @@ $renderPerbaikanAttachmentCell = function($doc) {
                                                         <i class="fas fa-rotate-left"></i>
                                                         <span>Tindak Lanjut Unit:</span>
                                                     </div>
-                                                    <div class="text-dark" style="line-height: 1.4; white-space: pre-wrap;">
-                                                        <?= nl2br(htmlspecialchars($doc['catatan_perbaikan_unit'])) ?>
-                                                    </div>
+                                                    <div class="text-dark" style="line-height: 1.4; white-space: normal; overflow-wrap: anywhere;"><?= render_clean_multiline_text($doc['catatan_perbaikan_unit']) ?></div>
                                                 </div>
                                             <?php endif; ?>
                                         </td>
@@ -1278,9 +1270,7 @@ $renderPerbaikanAttachmentCell = function($doc) {
                                                         <i class="fas fa-rotate-left"></i>
                                                         <span>Tindak Lanjut Unit:</span>
                                                     </div>
-                                                    <div class="text-dark" style="line-height: 1.4; white-space: pre-wrap;">
-                                                        <?= nl2br(htmlspecialchars($doc['catatan_perbaikan_unit'])) ?>
-                                                    </div>
+                                                    <div class="text-dark" style="line-height: 1.4; white-space: normal; overflow-wrap: anywhere;"><?= render_clean_multiline_text($doc['catatan_perbaikan_unit']) ?></div>
                                                 </div>
                                             <?php endif; ?>
                                         </td>
@@ -1962,7 +1952,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <?php if (!empty(trim($doc['deskripsi'] ?? ''))): ?>
                             <div class="mb-2 p-3 rounded-3 bg-white border border-primary-subtle text-secondary shadow-2xs" style="line-height: 1.55;">
                                 <span class="fw-bold text-primary d-block mb-1" style="font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.3px;"><i class="fas fa-file-lines me-1"></i>Narasi Dokumen:</span>
-                                <span class="text-dark fw-semibold" style="white-space: pre-wrap; word-break: break-word; font-size: 0.98rem;"><?= nl2br(htmlspecialchars($doc['deskripsi'])) ?></span>
+                                <span class="text-dark fw-semibold" style="white-space: normal; overflow-wrap: anywhere; font-size: 0.98rem;"><?= render_clean_multiline_text($doc['deskripsi']) ?></span>
                             </div>
                         <?php endif; ?>
                         <?php foreach ($reviewFiles as $rf): ?>
@@ -1978,9 +1968,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                             <span class="badge bg-light text-muted border" style="font-size: 0.68rem;"><?= htmlspecialchars($rf['folder_name']) ?></span>
                                         <?php endif; ?>
                                     </div>
-                                    <div class="text-dark fw-semibold mt-1 ps-2.5 border-start border-3 border-primary" style="white-space: pre-wrap; word-break: break-word; font-size: 0.98rem;">
-                                        <?= nl2br(htmlspecialchars($rf['narasi'])) ?>
-                                    </div>
+                                    <div class="text-dark fw-semibold mt-1 ps-2.5 border-start border-3 border-primary" style="white-space: normal; overflow-wrap: anywhere; font-size: 0.98rem;"><?= render_clean_multiline_text($rf['narasi']) ?></div>
                                 </div>
                             <?php endif; ?>
                         <?php endforeach; ?>
@@ -1991,9 +1979,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                         <i class="fab fa-google-drive text-success flex-shrink-0"></i>
                                         <span><?= htmlspecialchars(!empty($rl['label']) ? $rl['label'] : ('Tautan Google Drive #' . ($rlIdx + 1))) ?></span>
                                     </span>
-                                    <div class="text-dark fw-semibold mt-1 ps-2.5 border-start border-3 border-success" style="white-space: pre-wrap; word-break: break-word; font-size: 0.98rem;">
-                                        <?= nl2br(htmlspecialchars($rl['narasi'])) ?>
-                                    </div>
+                                    <div class="text-dark fw-semibold mt-1 ps-2.5 border-start border-3 border-success" style="white-space: normal; overflow-wrap: anywhere; font-size: 0.98rem;"><?= render_clean_multiline_text($rl['narasi']) ?></div>
                                 </div>
                             <?php endif; ?>
                         <?php endforeach; ?>
@@ -2055,9 +2041,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                     <i class="fas fa-check-circle text-primary"></i> Catatan Tindak Lanjut Revisi oleh Unit Sasaran:
                                 </span>
                             </div>
-                            <div class="bg-white p-2.5 rounded-3 border border-primary border-opacity-25 small text-dark" style="line-height: 1.55; white-space: pre-wrap; font-size: 0.84rem;">
-                                <?= nl2br(htmlspecialchars($doc['catatan_perbaikan_unit'])) ?>
-                            </div>
+                            <div class="bg-white p-2.5 rounded-3 border border-primary border-opacity-25 small text-dark" style="line-height: 1.55; white-space: normal; overflow-wrap: anywhere; font-size: 0.84rem;"><?= render_clean_multiline_text($doc['catatan_perbaikan_unit']) ?></div>
                         </div>
                     <?php endif; ?>
 

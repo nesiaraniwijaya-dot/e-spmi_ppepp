@@ -329,23 +329,20 @@ if (!empty($documents)):
                                     <?= render_review_status_badge($status) ?>
                                 </div>
                             </div>
-                            <div class="col-12">
+                            <div class="col-md-8">
                                 <span class="small text-muted d-block mb-1">Nama Dokumen:</span>
                                 <h5 class="fw-bold text-dark-blue mb-0"><?= htmlspecialchars($doc['nama_dokumen']) ?></h5>
                                 <?php if (!empty($doc['nomor_dokumen'])): ?>
                                     <div class="small text-muted mt-1"><i class="fas fa-hashtag me-1"></i> Nomor: <?= htmlspecialchars($doc['nomor_dokumen']) ?></div>
                                 <?php endif; ?>
                             </div>
-                            <div class="col-md-6">
-                                <span class="small text-muted d-block mb-1">Bidang & Standar:</span>
-                                <div class="mb-1"><?= $adaptive['bidang_html'] ?></div>
-                                <?php if (!empty($adaptive['standards_html'])): ?>
-                                    <div><?= $adaptive['standards_html'] ?></div>
-                                <?php endif; ?>
-                            </div>
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <span class="small text-muted d-block mb-1">Tahun Akademik:</span>
                                 <div class="fw-semibold text-dark">TA <?= htmlspecialchars($doc['tahun_akademik'] ?? '-') ?></div>
+                            </div>
+                            <div class="col-12">
+                                <span class="small text-muted d-block mb-1.5">Bidang &amp; Standar:</span>
+                                <?= render_modal_standards_detail($adaptive, $doc) ?>
                             </div>
                             <?php if (!empty($doc['deskripsi'])): ?>
                                 <div class="col-12">
@@ -353,9 +350,7 @@ if (!empty($documents)):
                                         <div class="small fw-bold text-secondary d-flex align-items-center gap-1.5 mb-1.5" style="font-size: 0.74rem;">
                                             <i class="fas fa-align-left text-primary"></i> <span>Deskripsi / Narasi Dokumen:</span>
                                         </div>
-                                        <div class="small text-dark" style="line-height: 1.55; white-space: pre-line; word-break: break-word; font-size: 0.84rem;">
-                                            <?= htmlspecialchars($doc['deskripsi']) ?>
-                                        </div>
+                                        <div class="small text-dark" style="line-height: 1.55; white-space: normal; overflow-wrap: anywhere; font-size: 0.84rem;"><?= render_clean_multiline_text($doc['deskripsi']) ?></div>
                                     </div>
                                 </div>
                             <?php endif; ?>

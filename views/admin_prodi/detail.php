@@ -290,9 +290,7 @@ $siklusMeta = $siklusBadges[$siklusKey] ?? ['label' => strtoupper($doc['siklus']
                                         <?= render_review_status_badge($rev['status_hasil'] ?? 'menunggu_review_gpm') ?>
                                     </div>
                                     <?php if (!empty($rev['catatan'])): ?>
-                                        <div class="small text-secondary bg-light p-2 rounded-2 border border-light-subtle mt-1" style="font-size: 0.76rem; line-height: 1.45; white-space: pre-wrap;">
-                                            <?= htmlspecialchars($rev['catatan']) ?>
-                                        </div>
+                                        <div class="small text-secondary bg-light p-2 rounded-2 border border-light-subtle mt-1" style="font-size: 0.76rem; line-height: 1.45; white-space: normal; overflow-wrap: anywhere;"><?= render_clean_multiline_text($rev['catatan']) ?></div>
                                     <?php endif; ?>
                                 </div>
                             <?php endforeach; ?>

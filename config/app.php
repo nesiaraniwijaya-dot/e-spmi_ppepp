@@ -961,6 +961,84 @@ function render_doc_bidang_and_standards_cell(array $doc, bool $showStatement = 
 }
 
 /**
+ * Format teks multi-baris secara bersih tanpa terpengaruh indentasi HTML template.
+ */
+function render_clean_multiline_text(?string $text): string {
+    $trimmed = trim((string)$text);
+    if ($trimmed === '') return '';
+    return nl2br(htmlspecialchars($trimmed, ENT_QUOTES, 'UTF-8'));
+}
+
+/**
+ * Render daftar Bidang/Standar Utama dan Butir Standar lengkap tanpa pemotongan (...) untuk modal detail.
+ */
+function render_modal_standards_detail(array $adaptive, array $doc = []): string {
+    $uniqueBidangs = $adaptive['unique_bidangs'] ?? [];
+    $isNew = !empty($adaptive['is_new_scheme']);
+    $html = '';
+
+    if (!empty($uniqueBidangs)) {
+        $html .= '<div class="d-flex flex-wrap align-items-center gap-1.5">';
+        foreach ($uniqueBidangs as $bName) {
+            if ($isNew) {
+                $html .= '<span class="badge rounded-pill px-2.5 py-1 d-inline-flex align-items-center gap-1.5 border text-wrap text-start" style="background:#EEF2FF; color:#3730A3; border-color:#C7D2FE !important; font-size:0.75rem; font-weight:700; line-height:1.35;">'
+                    . '<i class="fas fa-cubes flex-shrink-0" style="font-size:0.7rem;"></i><span>' . htmlspecialchars($bName) . '</span></span>';
+            } else {
+                $html .= '<span class="badge rounded-pill px-2.5 py-1 d-inline-flex align-items-center gap-1.5 border text-wrap text-start" style="background:#F5F3FF; color:#6D28D9; border-color:#DDD6FE !important; font-size:0.75rem; font-weight:700; line-height:1.35;">'
+                    . '<i class="fas fa-layer-group flex-shrink-0" style="font-size:0.7rem;"></i><span>' . htmlspecialchars($bName) . '</span></span>';
+            }
+        }
+        $html .= '</div>';
+    }
+
+    if ($isNew && !empty($adaptive['butir_details'])) {
+        $items = array_values($adaptive['butir_details']);
+        $total = count($items);
+        $collapseId = 'stdDetail_' . (int)($doc['id'] ?? 0) . '_' . substr(md5(implode(',', array_keys($adaptive['butir_details']))), 0, 6);
+
+        $renderButirCard = static function (array $det): string {
+            $topicHtml = (!empty($det['topik']) && strcasecmp($det['topik'], $det['sub_name'] ?? '') !== 0)
+                ? '<span class="text-muted" style="font-size:0.71rem;">&bull; ' . htmlspecialchars($det['topik']) . '</span>'
+                : '';
+            return '<div class="p-2.5 rounded-3 border" style="background:#F8FAFC; border-color:#E2E8F0 !important;">'
+                . '<div class="d-flex flex-wrap align-items-center gap-1.5 mb-1">'
+                . '<span class="badge rounded-pill px-2 py-0.5 border" style="background:#EEF2FF; color:#4338CA; border-color:#C7D2FE !important; font-size:0.69rem; font-weight:700;">' . htmlspecialchars($det['root_name']) . '</span>'
+                . '<span class="badge rounded-pill px-2 py-0.5 border" style="background:#EFF6FF; color:#1D4ED8; border-color:#BFDBFE !important; font-size:0.69rem; font-weight:700;"><i class="fas fa-list-check me-1" style="font-size:0.65rem;"></i>' . htmlspecialchars($det['compact']) . '</span>'
+                . $topicHtml
+                . '</div>'
+                . '<div class="text-dark" style="font-size:0.79rem; line-height:1.5; white-space:normal; overflow-wrap:anywhere;">' . render_clean_multiline_text($det['pernyataan'] ?? '') . '</div>'
+                . '</div>';
+        };
+
+        $html .= '<div class="d-flex flex-column gap-2 mt-2.5">';
+        $visibleLimit = $total > 4 ? 3 : $total;
+        for ($i = 0; $i < $visibleLimit; $i++) {
+            $html .= $renderButirCard($items[$i]);
+        }
+        if ($total > 4) {
+            $restCount = $total - 3;
+            $html .= '<div class="collapse" id="' . $collapseId . '"><div class="d-flex flex-column gap-2">';
+            for ($i = 3; $i < $total; $i++) {
+                $html .= $renderButirCard($items[$i]);
+            }
+            $html .= '</div></div>';
+            $html .= '<div><button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 fw-semibold" style="font-size:0.74rem;" data-bs-toggle="collapse" data-bs-target="#' . $collapseId . '" aria-expanded="false">'
+                . '<i class="fas fa-chevron-down me-1"></i>Lihat +' . $restCount . ' Butir Standar Lainnya</button></div>';
+        }
+        $html .= '</div>';
+    } elseif (!empty($adaptive['unique_standards'])) {
+        $html .= '<div class="d-flex flex-wrap align-items-center gap-1.5 mt-2">';
+        foreach ($adaptive['unique_standards'] as $sName) {
+            $html .= '<span class="badge rounded-pill px-2.5 py-1 d-inline-flex align-items-center border text-wrap text-start" style="background:#EFF6FF; color:#1D4ED8; border-color:#BFDBFE !important; font-size:0.73rem; font-weight:600; line-height:1.35;">'
+                . '<i class="fas fa-bookmark text-primary opacity-75 me-1.5 flex-shrink-0" style="font-size:0.68rem;"></i><span>' . htmlspecialchars($sName) . '</span></span>';
+        }
+        $html .= '</div>';
+    }
+
+    return $html !== '' ? $html : '<span class="text-muted small">-</span>';
+}
+
+/**
  * Sinkronisasi butir standar skema 2026/2027+ untuk berkas ppepp_document_files
  * Sekaligus menurunkan sub_bidang_id induknya agar filter kelompok & relasi lama tetap sinkron.
  */

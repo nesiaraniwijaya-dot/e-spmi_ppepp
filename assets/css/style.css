@@ -223,12 +223,36 @@ img {
 .mt-1\.5, .mt-1-5 { margin-top: 0.45rem !important; }
 .mt-2\.5, .mt-2-5 { margin-top: 0.75rem !important; }
 
+.px-0\.5, .px-0-5 { padding-left: 0.2rem !important; padding-right: 0.2rem !important; }
 .px-1\.5, .px-1-5 { padding-left: 0.45rem !important; padding-right: 0.45rem !important; }
 .px-2\.5, .px-2-5 { padding-left: 0.75rem !important; padding-right: 0.75rem !important; }
 .px-3\.5, .px-3-5 { padding-left: 1.15rem !important; padding-right: 1.15rem !important; }
 
+.py-0\.5, .py-0-5 { padding-top: 0.18rem !important; padding-bottom: 0.18rem !important; }
 .py-1\.5, .py-1-5 { padding-top: 0.4rem !important; padding-bottom: 0.4rem !important; }
 .py-2\.5, .py-2-5 { padding-top: 0.7rem !important; padding-bottom: 0.7rem !important; }
+
+.p-0\.5, .p-0-5 { padding: 0.2rem !important; }
+.p-1\.5, .p-1-5 { padding: 0.45rem !important; }
+.p-2\.5, .p-2-5 { padding: 0.7rem !important; }
+
+.ps-0\.5, .ps-0-5 { padding-left: 0.2rem !important; }
+.ps-1\.5, .ps-1-5 { padding-left: 0.45rem !important; }
+.ps-2\.5, .ps-2-5 { padding-left: 0.75rem !important; }
+.ps-3\.5, .ps-3-5 { padding-left: 1.15rem !important; }
+
+.pe-0\.5, .pe-0-5 { padding-right: 0.2rem !important; }
+.pe-1\.5, .pe-1-5 { padding-right: 0.45rem !important; }
+.pe-2\.5, .pe-2-5 { padding-right: 0.75rem !important; }
+.pe-3\.5, .pe-3-5 { padding-right: 1.15rem !important; }
+
+.pt-0\.5, .pt-0-5 { padding-top: 0.2rem !important; }
+.pt-1\.5, .pt-1-5 { padding-top: 0.45rem !important; }
+.pt-2\.5, .pt-2-5 { padding-top: 0.75rem !important; }
+
+.pb-0\.5, .pb-0-5 { padding-bottom: 0.2rem !important; }
+.pb-1\.5, .pb-1-5 { padding-bottom: 0.45rem !important; }
+.pb-2\.5, .pb-2-5 { padding-bottom: 0.75rem !important; }
 
 /* Background Opacity Helpers */
 .bg-opacity-15 { --bs-bg-opacity: 0.15 !important; }

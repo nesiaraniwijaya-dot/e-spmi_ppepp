@@ -438,9 +438,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                             <i class="fas fa-rotate-left"></i>
                                             <span>TINDAK LANJUT REVISI UNIT:</span>
                                         </div>
-                                        <div class="text-dark" style="line-height: 1.45; white-space: pre-wrap;">
-                                            <?= nl2br(htmlspecialchars($item['catatan_perbaikan_unit'])) ?>
-                                        </div>
+                                        <div class="text-dark" style="line-height: 1.45; white-space: normal; overflow-wrap: anywhere;"><?= render_clean_multiline_text($item['catatan_perbaikan_unit']) ?></div>
                                     </div>
                                 <?php endif; ?>
                             </div>

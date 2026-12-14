@@ -428,7 +428,7 @@ if (!empty($documents)):
                             <?php if (!empty(trim($doc['deskripsi'] ?? ''))): ?>
                                 <div class="mb-2 p-2.5 rounded-3 bg-white border border-light-subtle text-secondary small" style="line-height: 1.5; font-size: 0.8rem;">
                                     <span class="fw-semibold text-dark d-block mb-0.5"><i class="fas fa-file-lines text-muted me-1"></i>Narasi Dokumen:</span>
-                                    <span class="text-dark-blue" style="white-space: pre-wrap; word-break: break-word;"><?= nl2br(htmlspecialchars($doc['deskripsi'])) ?></span>
+                                    <span class="text-dark-blue" style="white-space: normal; overflow-wrap: anywhere; line-height: 1.55;"><?= render_clean_multiline_text($doc['deskripsi']) ?></span>
                                 </div>
                             <?php endif; ?>
                             <?php foreach ($reviewFiles as $rf): ?>
@@ -444,9 +444,7 @@ if (!empty($documents)):
                                                 <span class="badge bg-light text-muted border" style="font-size: 0.65rem;"><?= htmlspecialchars($rf['folder_name']) ?></span>
                                             <?php endif; ?>
                                         </div>
-                                        <div class="text-dark-blue mt-1 ps-2.5 border-start border-2 border-primary" style="white-space: pre-wrap; word-break: break-word;">
-                                            <?= nl2br(htmlspecialchars($rf['narasi'])) ?>
-                                        </div>
+                                        <div class="text-dark-blue mt-1 ps-2.5 border-start border-2 border-primary" style="white-space: normal; overflow-wrap: anywhere; line-height: 1.55;"><?= render_clean_multiline_text($rf['narasi']) ?></div>
                                     </div>
                                 <?php endif; ?>
                             <?php endforeach; ?>
@@ -457,9 +455,7 @@ if (!empty($documents)):
                                             <i class="fab fa-google-drive text-success flex-shrink-0"></i>
                                             <span><?= htmlspecialchars(!empty($rl['label']) ? $rl['label'] : ('Tautan Google Drive #' . ($rlIdx + 1))) ?></span>
                                         </span>
-                                        <div class="text-dark-blue mt-1 ps-2.5 border-start border-2 border-success" style="white-space: pre-wrap; word-break: break-word;">
-                                            <?= nl2br(htmlspecialchars($rl['narasi'])) ?>
-                                        </div>
+                                        <div class="text-dark-blue mt-1 ps-2.5 border-start border-2 border-success" style="white-space: normal; overflow-wrap: anywhere; line-height: 1.55;"><?= render_clean_multiline_text($rl['narasi']) ?></div>
                                     </div>
                                 <?php endif; ?>
                             <?php endforeach; ?>
@@ -593,23 +589,20 @@ if (!empty($documents)):
                                     <?= render_review_status_badge($st, $doc['tahap_review'] ?? null) ?>
                                 </div>
                             </div>
-                            <div class="col-12">
+                            <div class="col-md-8">
                                 <span class="small text-muted d-block mb-1">Nama Dokumen:</span>
                                 <h5 class="fw-bold text-dark-blue mb-0"><?= htmlspecialchars($doc['nama_dokumen']) ?></h5>
                                 <?php if (!empty($doc['nomor_dokumen'])): ?>
                                     <div class="small text-muted mt-1"><i class="fas fa-hashtag me-1"></i> Nomor: <?= htmlspecialchars($doc['nomor_dokumen']) ?></div>
                                 <?php endif; ?>
                             </div>
-                            <div class="col-md-6">
-                                <span class="small text-muted d-block mb-1">Bidang & Standar:</span>
-                                <div class="mb-1"><?= $adaptive['bidang_html'] ?></div>
-                                <?php if (!empty($adaptive['standards_html'])): ?>
-                                    <div><?= $adaptive['standards_html'] ?></div>
-                                <?php endif; ?>
-                            </div>
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <span class="small text-muted d-block mb-1">Tahun Akademik:</span>
                                 <div class="fw-semibold text-dark">TA <?= htmlspecialchars($doc['tahun_akademik'] ?? '-') ?></div>
+                            </div>
+                            <div class="col-12">
+                                <span class="small text-muted d-block mb-1.5">Bidang &amp; Standar:</span>
+                                <?= render_modal_standards_detail($adaptive, $doc) ?>
                             </div>
                             <?php if (!empty($doc['deskripsi'])): ?>
                                 <div class="col-12">
@@ -617,9 +610,7 @@ if (!empty($documents)):
                                         <div class="small fw-bold text-secondary d-flex align-items-center gap-1.5 mb-1.5" style="font-size: 0.74rem;">
                                             <i class="fas fa-align-left text-primary"></i> <span>Deskripsi / Narasi Dokumen:</span>
                                         </div>
-                                        <div class="small text-dark" style="line-height: 1.55; white-space: pre-line; word-break: break-word; font-size: 0.84rem;">
-                                            <?= htmlspecialchars($doc['deskripsi']) ?>
-                                        </div>
+                                        <div class="small text-dark" style="line-height: 1.55; white-space: normal; overflow-wrap: anywhere; font-size: 0.84rem;"><?= render_clean_multiline_text($doc['deskripsi']) ?></div>
                                     </div>
                                 </div>
                             <?php endif; ?>
