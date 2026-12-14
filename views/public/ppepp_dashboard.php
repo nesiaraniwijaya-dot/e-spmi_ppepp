@@ -190,13 +190,10 @@ require ROOT_PATH . '/views/public/components/ppepp_unit_nav.php';
 
                     <!-- Baris 2: Filter Bidang & Tahun Akademik -->
                     <div class="row g-2.5 align-items-center">
-                        <!-- Bidang Filter -->
+                        <!-- Bidang / Standar Filter -->
                         <div class="col-md-6 col-sm-6">
                             <select id="tableBidangFilter" class="form-select bg-light">
-                                <option value="">Semua Bidang</option>
-                                <?php foreach ($bidangList as $b): ?>
-                                    <option value="<?= $b['id'] ?>"><?= htmlspecialchars($b['nama_bidang']) ?></option>
-                                <?php endforeach; ?>
+                                <?= render_bidang_filter_options($bidangList ?? [], '', '', 'Semua Bidang / Standar') ?>
                             </select>
                         </div>
 

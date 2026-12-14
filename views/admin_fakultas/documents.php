@@ -195,10 +195,7 @@ $countPeningkatan = $cycleCounts['peningkatan'] ?? 0;
             <div class="row g-2.5 align-items-center">
                 <div class="col-md-6 col-sm-6">
                     <select class="form-select form-select-sm" id="tableBidangFilter" onchange="onFakultasFilterChange()">
-                        <option value="">Semua Bidang</option>
-                        <?php foreach ($bidangList as $b): ?>
-                            <option value="<?= $b['id'] ?>"><?= htmlspecialchars($b['nama_bidang']) ?></option>
-                        <?php endforeach; ?>
+                        <?= render_bidang_filter_options($bidangList ?? [], $activeBidang ?? '', $_GET['tahun_akademik'] ?? '', 'Semua Bidang / Standar') ?>
                     </select>
                 </div>
                 <div class="col-md-6 col-sm-6">
@@ -497,7 +494,15 @@ document.addEventListener('DOMContentLoaded', function() {
     if (bFilter) bFilter.addEventListener('change', onFakultasFilterChange);
 
     const tFilter = document.getElementById('tableTahunFilter');
-    if (tFilter) tFilter.addEventListener('change', onFakultasFilterChange);
+    if (typeof window.syncStandarFilterByTahun === 'function' && bFilter && tFilter) {
+        window.syncStandarFilterByTahun(tFilter.value, bFilter);
+    }
+    if (tFilter) tFilter.addEventListener('change', function() {
+        if (typeof window.syncStandarFilterByTahun === 'function' && bFilter) {
+            window.syncStandarFilterByTahun(this.value, bFilter);
+        }
+        onFakultasFilterChange();
+    });
 
     // Modal Catatan Perbaikan
     const fakNoteModal = document.getElementById('fakultasViewNoteModal');

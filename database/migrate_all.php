@@ -27,6 +27,8 @@ $steps = [
     'Sinkronisasi 53 pengguna resmi (LPM, GPM, Auditee Dekan/Kaprodi)' => __DIR__ . '/sync_official_users.php',
     'Pembersihan akun dummy lama & transfer dokumen ke akun resmi'     => __DIR__ . '/cleanup_old_dummy_users.php',
     'Pengesahan dokumen lampau & penyiapan antrean reviu 2026/2027'    => __DIR__ . '/approve_historical_documents.php',
+    'Migrasi skema standar mutu dual-versi (<2026/2027 vs >=2026/2027)' => __DIR__ . '/migrate_standar_2026.php',
+    'Impor 4 standar utama, 27 kelompok, dan 308 butir SK Rektor 2025'  => __DIR__ . '/import_standar_2026.php',
 ];
 
 $phpBin = PHP_BINARY ?: 'php';

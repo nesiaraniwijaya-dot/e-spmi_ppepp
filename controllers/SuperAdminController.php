@@ -395,41 +395,62 @@ class SuperAdminController extends Controller {
         }
 
         $stmt = $this->db->query("
-            SELECT b.*, f.kode_fakultas, f.nama_fakultas, COUNT(d.id) as total_dokumen
+            SELECT b.*, f.kode_fakultas, f.nama_fakultas, COUNT(DISTINCT d.id) as total_dokumen
             FROM bidang_standar b
             LEFT JOIN fakultas f ON b.fakultas_id = f.id
             LEFT JOIN ppepp_documents d ON b.id = d.bidang_id AND d.deleted_at IS NULL AND d.status_review != 'draft'
             GROUP BY b.id
-            ORDER BY b.id ASC
+            ORDER BY COALESCE(b.versi_skema, 'legacy') DESC, b.id ASC
         ");
         $bidangList = $stmt->fetchAll();
 
         // Fetch sub-bidang standar with total associated documents
         $stmtSub = $this->db->query("
-            SELECT s.*, f.kode_fakultas, p.nama_prodi, COUNT(d.id) as total_dokumen
+            SELECT s.*, f.kode_fakultas, p.nama_prodi, COUNT(DISTINCT d.id) as total_dokumen
             FROM sub_bidang_standar s
             LEFT JOIN fakultas f ON s.fakultas_id = f.id
             LEFT JOIN prodis p ON s.prodi_id = p.id
             LEFT JOIN ppepp_documents d ON s.id = d.sub_bidang_id AND d.deleted_at IS NULL AND d.status_review != 'draft'
             GROUP BY s.id
-            ORDER BY s.bidang_id ASC, s.kode_sub_bidang ASC, s.id ASC
+            ORDER BY s.bidang_id ASC, s.id ASC
         ");
         $allSub = $stmtSub->fetchAll();
 
+        // Fetch 2026+ butir statements with attached document counts
+        $stmtButir = $this->db->query("
+            SELECT bt.*, f.kode_fakultas, p.nama_prodi, COUNT(DISTINCT CASE WHEN d.id IS NOT NULL THEN d.id END) AS total_dokumen
+            FROM standar_butir_items bt
+            LEFT JOIN fakultas f ON bt.fakultas_id = f.id
+            LEFT JOIN prodis p ON bt.prodi_id = p.id
+            LEFT JOIN ppepp_document_butir db ON bt.id = db.butir_id
+            LEFT JOIN ppepp_documents d ON db.document_id = d.id AND d.deleted_at IS NULL AND d.status_review != 'draft'
+            GROUP BY bt.id
+            ORDER BY bt.bidang_id ASC, bt.sub_bidang_id ASC, bt.sort_order ASC, bt.id ASC
+        ");
+        $allButir = $stmtButir->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $butirBySub = [];
+        foreach ($allButir as $bt) {
+            $butirBySub[(int)$bt['sub_bidang_id']][] = $bt;
+        }
+
         $subByBidang = [];
         foreach ($allSub as $sub) {
+            $sub['butir_items'] = $butirBySub[(int)$sub['id']] ?? [];
+            $sub['total_butir'] = count($sub['butir_items']);
             $subByBidang[$sub['bidang_id']][] = $sub;
         }
 
         foreach ($bidangList as &$b) {
             $b['sub_bidang'] = $subByBidang[$b['id']] ?? [];
             $b['total_sub'] = count($b['sub_bidang']);
+            $b['total_butir'] = array_sum(array_map(fn($s) => (int)($s['total_butir'] ?? 0), $b['sub_bidang']));
         }
         unset($b);
 
         $this->render('super_admin/bidang', [
-            'pageTitle' => 'Kelola Master Bidang & Sub Standar Mutu',
-            'bidangList' => $bidangList
+            'pageTitle' => 'Kelola Master Standar & Bidang Mutu',
+            'bidangList' => $bidangList,
+            'activeTab' => ($_GET['tab'] ?? '2026') === 'legacy' ? 'legacy' : '2026'
         ]);
     }
 
@@ -444,33 +465,35 @@ class SuperAdminController extends Controller {
         $kode = trim($_POST['kode_bidang'] ?? '');
         $nama = trim($_POST['nama_bidang'] ?? '');
         $deskripsi = trim($_POST['deskripsi'] ?? '');
+        $versiSkema = (($_POST['versi_skema'] ?? '') === '2026') ? '2026' : 'legacy';
         $isActive = isset($_POST['is_active']) ? 1 : 0;
 
         if (empty($nama)) {
-            Auth::setFlash('danger', 'Nama Bidang Standar wajib diisi.');
-            redirect('admin/bidang');
+            Auth::setFlash('danger', 'Nama Standar / Bidang wajib diisi.');
+            redirect('admin/bidang?tab=' . $versiSkema);
         }
 
         if ($id) {
             $stmtOld = $this->db->prepare("SELECT * FROM bidang_standar WHERE id = ?");
             $stmtOld->execute([$id]);
             $oldData = $stmtOld->fetch();
+            $keepVersi = ($oldData['versi_skema'] ?? '') ?: $versiSkema;
 
             $stmt = $this->db->prepare("UPDATE bidang_standar SET kode_bidang = ?, nama_bidang = ?, deskripsi = ?, is_active = ? WHERE id = ?");
             $stmt->execute([$kode, $nama, $deskripsi, $isActive, $id]);
 
             AuditLogger::log('UPDATE', 'Master Bidang Standar', (string)$id, $nama, $oldData, ['kode' => $kode, 'nama' => $nama, 'is_active' => $isActive]);
-            Auth::setFlash('success', "Bidang Standar '{$nama}' berhasil diperbarui.");
+            Auth::setFlash('success', "Standar / Bidang '{$nama}' berhasil diperbarui.");
+            redirect('admin/bidang?tab=' . $keepVersi);
         } else {
-            $stmt = $this->db->prepare("INSERT INTO bidang_standar (kode_bidang, nama_bidang, deskripsi, is_active) VALUES (?, ?, ?, ?)");
-            $stmt->execute([$kode, $nama, $deskripsi, $isActive]);
+            $stmt = $this->db->prepare("INSERT INTO bidang_standar (kode_bidang, nama_bidang, deskripsi, is_active, versi_skema) VALUES (?, ?, ?, ?, ?)");
+            $stmt->execute([$kode, $nama, $deskripsi, $isActive, $versiSkema]);
             $newId = $this->db->lastInsertId();
 
-            AuditLogger::log('CREATE', 'Master Bidang Standar', (string)$newId, $nama, null, ['kode' => $kode, 'nama' => $nama, 'is_active' => $isActive]);
-            Auth::setFlash('success', "Bidang Standar baru '{$nama}' berhasil ditambahkan.");
+            AuditLogger::log('CREATE', 'Master Bidang Standar', (string)$newId, $nama, null, ['kode' => $kode, 'nama' => $nama, 'versi_skema' => $versiSkema, 'is_active' => $isActive]);
+            Auth::setFlash('success', "Standar / Bidang baru '{$nama}' berhasil ditambahkan.");
+            redirect('admin/bidang?tab=' . $versiSkema);
         }
-
-        redirect('admin/bidang');
     }
 
     public function deleteBidang(string $id): void {
@@ -527,30 +550,34 @@ class SuperAdminController extends Controller {
         }
 
         if (empty($nama)) {
-            Auth::setFlash('danger', 'Nama Sub Standar Mutu wajib diisi.');
+            Auth::setFlash('danger', 'Nama Sub Standar / Kelompok Mutu wajib diisi.');
             redirect('admin/bidang#bidang-' . $bidangId);
         }
+
+        $stmtParentB = $this->db->prepare("SELECT COALESCE(versi_skema, 'legacy') FROM bidang_standar WHERE id = ?");
+        $stmtParentB->execute([$bidangId]);
+        $parentVersi = $stmtParentB->fetchColumn() ?: 'legacy';
 
         if ($id) {
             $stmtOld = $this->db->prepare("SELECT * FROM sub_bidang_standar WHERE id = ?");
             $stmtOld->execute([$id]);
             $oldData = $stmtOld->fetch();
 
-            $stmt = $this->db->prepare("UPDATE sub_bidang_standar SET bidang_id = ?, kode_sub_bidang = ?, nama_sub_bidang = ?, deskripsi = ?, is_active = ? WHERE id = ?");
-            $stmt->execute([$bidangId, $kode, $nama, $deskripsi, $isActive, $id]);
+            $stmt = $this->db->prepare("UPDATE sub_bidang_standar SET bidang_id = ?, kode_sub_bidang = ?, nama_sub_bidang = ?, deskripsi = ?, is_active = ?, versi_skema = ? WHERE id = ?");
+            $stmt->execute([$bidangId, $kode, $nama, $deskripsi, $isActive, $parentVersi, $id]);
 
             AuditLogger::log('UPDATE', 'Master Sub Standar', (string)$id, $nama, $oldData, ['bidang_id' => $bidangId, 'kode' => $kode, 'nama' => $nama, 'is_active' => $isActive]);
-            Auth::setFlash('success', "Sub Standar Mutu '{$nama}' berhasil diperbarui.");
+            Auth::setFlash('success', "Standar / Kelompok '{$nama}' berhasil diperbarui.");
         } else {
-            $stmt = $this->db->prepare("INSERT INTO sub_bidang_standar (bidang_id, kode_sub_bidang, nama_sub_bidang, deskripsi, is_active) VALUES (?, ?, ?, ?, ?)");
-            $stmt->execute([$bidangId, $kode, $nama, $deskripsi, $isActive]);
+            $stmt = $this->db->prepare("INSERT INTO sub_bidang_standar (bidang_id, kode_sub_bidang, nama_sub_bidang, deskripsi, is_active, versi_skema) VALUES (?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$bidangId, $kode, $nama, $deskripsi, $isActive, $parentVersi]);
             $newId = $this->db->lastInsertId();
 
             AuditLogger::log('CREATE', 'Master Sub Standar', (string)$newId, $nama, null, ['bidang_id' => $bidangId, 'kode' => $kode, 'nama' => $nama, 'is_active' => $isActive]);
-            Auth::setFlash('success', "Sub Standar Mutu baru '{$nama}' berhasil ditambahkan.");
+            Auth::setFlash('success', "Standar / Kelompok baru '{$nama}' berhasil ditambahkan.");
         }
 
-        redirect('admin/bidang#bidang-' . $bidangId);
+        redirect('admin/bidang?tab=' . $parentVersi . '#bidang-' . $bidangId);
     }
 
     public function deleteSubBidang(string $id): void {
@@ -581,10 +608,105 @@ class SuperAdminController extends Controller {
 
             AuditLogger::log('DELETE', 'Master Sub Standar', (string)$id, $sub['nama_sub_bidang'], $sub, null);
             Auth::setFlash('success', "Sub Standar Mutu '{$sub['nama_sub_bidang']}' berhasil dihapus.");
-            redirect('admin/bidang#bidang-' . $bidangId);
+            redirect('admin/bidang?tab=' . ($sub['versi_skema'] ?? 'legacy') . '#bidang-' . $bidangId);
         }
 
         redirect('admin/bidang');
+    }
+
+    /**
+     * Tambah / Ubah Butir Pernyataan Standar Skema 2026/2027+ (LPM)
+     */
+    public function saveButir(): void {
+        if (!Auth::canActionLpmMenu('master_bidang')) {
+            Auth::setFlash('danger', 'Akses ditolak: Anda hanya memiliki izin Lihat Saja pada Master Standar Mutu.');
+            redirect('admin/bidang?tab=2026');
+            return;
+        }
+
+        $id = !empty($_POST['id']) ? (int)$_POST['id'] : null;
+        $subBidangId = !empty($_POST['sub_bidang_id']) ? (int)$_POST['sub_bidang_id'] : 0;
+        $namaTopik = trim($_POST['nama_topik'] ?? '');
+        $nomor = trim($_POST['nomor_standar'] ?? '');
+        $pernyataan = trim($_POST['pernyataan_standar'] ?? '');
+        $indikator = trim($_POST['indikator'] ?? '');
+        $pasal = trim($_POST['referensi_pasal'] ?? '');
+        $strategi = trim($_POST['strategi_pemenuhan'] ?? '');
+        $pj = trim($_POST['penanggung_jawab'] ?? '');
+        $isActive = isset($_POST['is_active']) ? 1 : 0;
+
+        if ($subBidangId <= 0 || $nomor === '' || $pernyataan === '') {
+            Auth::setFlash('danger', 'Kelompok Standar, Nomor Standar, dan Pernyataan Standar wajib diisi.');
+            redirect('admin/bidang?tab=2026');
+            return;
+        }
+
+        $stmtParent = $this->db->prepare("SELECT bidang_id FROM sub_bidang_standar WHERE id = ?");
+        $stmtParent->execute([$subBidangId]);
+        $bidangId = (int)$stmtParent->fetchColumn();
+        if ($bidangId <= 0) {
+            Auth::setFlash('danger', 'Kelompok Standar tidak ditemukan.');
+            redirect('admin/bidang?tab=2026');
+            return;
+        }
+
+        if ($id) {
+            $stmt = $this->db->prepare("
+                UPDATE standar_butir_items
+                SET bidang_id = ?, sub_bidang_id = ?, nama_topik = ?, nomor_standar = ?, pernyataan_standar = ?, indikator = ?, referensi_pasal = ?, strategi_pemenuhan = ?, penanggung_jawab = ?, is_active = ?
+                WHERE id = ?
+            ");
+            $stmt->execute([$bidangId, $subBidangId, $namaTopik, $nomor, $pernyataan, $indikator, $pasal, $strategi, $pj, $isActive, $id]);
+            AuditLogger::log('UPDATE', 'Master Butir Standar 2026', (string)$id, "No. {$nomor}", null, ['nomor' => $nomor, 'sub_bidang_id' => $subBidangId]);
+            Auth::setFlash('success', "Butir Standar No. {$nomor} berhasil diperbarui.");
+        } else {
+            $stmtMax = $this->db->prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM standar_butir_items WHERE bidang_id = ?");
+            $stmtMax->execute([$bidangId]);
+            $nextSort = (int)$stmtMax->fetchColumn();
+
+            $stmt = $this->db->prepare("
+                INSERT INTO standar_butir_items (bidang_id, sub_bidang_id, nama_topik, nomor_standar, pernyataan_standar, indikator, referensi_pasal, strategi_pemenuhan, penanggung_jawab, scope, created_by_role, sort_order, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'universitas', 'lpm', ?, ?)
+            ");
+            $stmt->execute([$bidangId, $subBidangId, $namaTopik, $nomor, $pernyataan, $indikator, $pasal, $strategi, $pj, $nextSort, $isActive]);
+            $newId = (int)$this->db->lastInsertId();
+            AuditLogger::log('CREATE', 'Master Butir Standar 2026', (string)$newId, "No. {$nomor}", null, ['nomor' => $nomor, 'sub_bidang_id' => $subBidangId]);
+            Auth::setFlash('success', "Butir Standar baru No. {$nomor} berhasil ditambahkan.");
+        }
+
+        redirect('admin/bidang?tab=2026#bidang-' . $bidangId);
+    }
+
+    public function deleteButir(string $id): void {
+        if (!Auth::canActionLpmMenu('master_bidang')) {
+            Auth::setFlash('danger', 'Akses ditolak.');
+            redirect('admin/bidang?tab=2026');
+            return;
+        }
+        $butirId = (int)$id;
+        $stmt = $this->db->prepare("SELECT * FROM standar_butir_items WHERE id = ?");
+        $stmt->execute([$butirId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            redirect('admin/bidang?tab=2026');
+            return;
+        }
+        $stmtCnt = $this->db->prepare("
+            SELECT COUNT(*) FROM ppepp_document_butir db
+            JOIN ppepp_documents d ON db.document_id = d.id
+            WHERE db.butir_id = ? AND d.deleted_at IS NULL
+        ");
+        $stmtCnt->execute([$butirId]);
+        $usedCnt = (int)$stmtCnt->fetchColumn();
+        if ($usedCnt > 0) {
+            $this->db->prepare("UPDATE standar_butir_items SET is_active = 0 WHERE id = ?")->execute([$butirId]);
+            Auth::setFlash('warning', "Butir Standar No. {$row['nomor_standar']} dinonaktifkan karena sudah digunakan oleh {$usedCnt} dokumen aktif.");
+        } else {
+            $this->db->prepare("DELETE FROM standar_butir_items WHERE id = ?")->execute([$butirId]);
+            AuditLogger::log('DELETE', 'Master Butir Standar 2026', (string)$butirId, "No. {$row['nomor_standar']}", $row, null);
+            Auth::setFlash('success', "Butir Standar No. {$row['nomor_standar']} berhasil dihapus.");
+        }
+        redirect('admin/bidang?tab=2026#bidang-' . (int)$row['bidang_id']);
     }
 
     /**
@@ -1056,6 +1178,8 @@ class SuperAdminController extends Controller {
         $prodiId       = !empty($_GET['prodi_id']) ? (int)$_GET['prodi_id'] : 0;
         $siklusFilter  = strtolower(trim($_GET['siklus'] ?? ''));
         $bidangId      = !empty($_GET['bidang_id']) ? (int)$_GET['bidang_id'] : 0;
+        $subBidangId   = !empty($_GET['sub_bidang_id']) ? (int)$_GET['sub_bidang_id'] : 0;
+        $butirId       = !empty($_GET['butir_id']) ? (int)$_GET['butir_id'] : 0;
         $tahunAkademik = trim($_GET['tahun_akademik'] ?? '');
         $search        = trim($_GET['search'] ?? $_GET['q'] ?? '');
         $perPage       = !empty($_GET['per_page']) ? (int)$_GET['per_page'] : 50;
@@ -1150,10 +1274,13 @@ class SuperAdminController extends Controller {
             $params[':siklus'] = $siklusFilter;
         }
 
-        // Filter bidang
-        if (!empty($bidangId)) {
-            $where[] = "d.bidang_id = :bidang";
-            $params[':bidang'] = $bidangId;
+        // Filter bidang / standar / kelompok / butir (adaptif multi-standar)
+        if ($bidangId > 0 || $subBidangId > 0 || $butirId > 0) {
+            $stdFlt = build_adaptive_standard_filter_sql('d', $bidangId, $subBidangId, $butirId, true, 'hub');
+            foreach ($stdFlt['clauses'] as $cl) {
+                $where[] = $cl;
+            }
+            $params = array_merge($params, $stdFlt['params']);
         }
 
         // Filter tahun akademik
@@ -1259,11 +1386,11 @@ class SuperAdminController extends Controller {
         $fakultasList = $this->db->query("SELECT id, nama_fakultas, kode_fakultas FROM fakultas ORDER BY nama_fakultas ASC")->fetchAll();
         $prodiList = $this->db->query("SELECT id, fakultas_id, nama_prodi, kode_prodi, jenjang FROM prodis ORDER BY nama_prodi ASC")->fetchAll();
         $bidangList = $this->db->query("
-            SELECT b.id, b.nama_bidang, b.kode_bidang, b.scope, b.fakultas_id, f.kode_fakultas 
+            SELECT b.id, b.nama_bidang, b.kode_bidang, COALESCE(b.versi_skema, 'legacy') AS versi_skema, b.scope, b.fakultas_id, f.kode_fakultas 
             FROM bidang_standar b 
             LEFT JOIN fakultas f ON b.fakultas_id = f.id 
             WHERE b.is_active = 1 
-            ORDER BY b.id ASC
+            ORDER BY COALESCE(b.versi_skema, 'legacy') DESC, b.id ASC
         ")->fetchAll();
 
         // Data Ringkasan Kepatuhan per Unit (Prodi) untuk Tab 2
@@ -1616,9 +1743,12 @@ class SuperAdminController extends Controller {
         }
 
         // Filter & Pagination parameters
-        $siklusFilter  = strtolower(trim($_GET['siklus'] ?? ''));
-        $statusFilter  = trim($_GET['status_review'] ?? '');
-        $tahunFilter   = trim($_GET['tahun_akademik'] ?? '');
+        $siklusFilter    = strtolower(trim($_GET['siklus'] ?? ''));
+        $statusFilter    = trim($_GET['status_review'] ?? '');
+        $bidangFilter    = !empty($_GET['bidang_id']) ? (int)$_GET['bidang_id'] : 0;
+        $subBidangFilter = !empty($_GET['sub_bidang_id']) ? (int)$_GET['sub_bidang_id'] : 0;
+        $butirFilter     = !empty($_GET['butir_id']) ? (int)$_GET['butir_id'] : 0;
+        $tahunFilter     = trim($_GET['tahun_akademik'] ?? '');
         $search        = trim($_GET['search'] ?? $_GET['q'] ?? '');
         $perPage       = !empty($_GET['per_page']) ? (int)$_GET['per_page'] : 50;
         if (!in_array($perPage, [10, 20, 50, 100])) {
@@ -1686,6 +1816,14 @@ class SuperAdminController extends Controller {
         if (!empty($tahunFilter)) {
             $baseWhere[] = "d.tahun_akademik = ?";
             $baseParams[] = $tahunFilter;
+        }
+
+        if ($bidangFilter > 0 || $subBidangFilter > 0 || $butirFilter > 0) {
+            $stdFlt = build_adaptive_standard_filter_sql('d', $bidangFilter, $subBidangFilter, $butirFilter);
+            foreach ($stdFlt['clauses'] as $cl) {
+                $baseWhere[] = $cl;
+            }
+            $baseParams = array_merge($baseParams, $stdFlt['params']);
         }
 
         if (!empty($search)) {
@@ -1777,10 +1915,10 @@ class SuperAdminController extends Controller {
 
         $prodiFakId = (int)($prodi['fakultas_id'] ?? 0);
         $bidangList = $this->db->query("
-            SELECT * FROM bidang_standar 
+            SELECT *, COALESCE(versi_skema, 'legacy') AS versi_skema FROM bidang_standar 
             WHERE is_active = 1 
               AND (scope = 'universitas' OR (scope = 'fakultas' AND fakultas_id = {$prodiFakId}) OR (scope = 'prodi' AND prodi_id = {$id}))
-            ORDER BY id ASC
+            ORDER BY COALESCE(versi_skema, 'legacy') DESC, id ASC
         ")->fetchAll();
 
         $this->render('super_admin/review_prodi', [
@@ -1825,9 +1963,12 @@ class SuperAdminController extends Controller {
         }
 
         // Filter & Pagination parameters
-        $siklusFilter  = strtolower(trim($_GET['siklus'] ?? ''));
-        $statusFilter  = trim($_GET['status_review'] ?? '');
-        $tahunFilter   = trim($_GET['tahun_akademik'] ?? '');
+        $siklusFilter    = strtolower(trim($_GET['siklus'] ?? ''));
+        $statusFilter    = trim($_GET['status_review'] ?? '');
+        $bidangFilter    = !empty($_GET['bidang_id']) ? (int)$_GET['bidang_id'] : 0;
+        $subBidangFilter = !empty($_GET['sub_bidang_id']) ? (int)$_GET['sub_bidang_id'] : 0;
+        $butirFilter     = !empty($_GET['butir_id']) ? (int)$_GET['butir_id'] : 0;
+        $tahunFilter     = trim($_GET['tahun_akademik'] ?? '');
         $search        = trim($_GET['search'] ?? $_GET['q'] ?? '');
         $perPage       = !empty($_GET['per_page']) ? (int)$_GET['per_page'] : 50;
         if (!in_array($perPage, [10, 20, 50, 100])) {
@@ -1896,6 +2037,14 @@ class SuperAdminController extends Controller {
         if (!empty($tahunFilter)) {
             $baseWhere[] = "d.tahun_akademik = ?";
             $baseParams[] = $tahunFilter;
+        }
+
+        if ($bidangFilter > 0 || $subBidangFilter > 0 || $butirFilter > 0) {
+            $stdFlt = build_adaptive_standard_filter_sql('d', $bidangFilter, $subBidangFilter, $butirFilter);
+            foreach ($stdFlt['clauses'] as $cl) {
+                $baseWhere[] = $cl;
+            }
+            $baseParams = array_merge($baseParams, $stdFlt['params']);
         }
 
         if (!empty($search)) {
@@ -1986,10 +2135,10 @@ class SuperAdminController extends Controller {
         }
 
         $bidangList = $this->db->query("
-            SELECT * FROM bidang_standar 
+            SELECT *, COALESCE(versi_skema, 'legacy') AS versi_skema FROM bidang_standar 
             WHERE is_active = 1 
               AND (scope = 'universitas' OR (scope = 'fakultas' AND fakultas_id = {$id}))
-            ORDER BY id ASC
+            ORDER BY COALESCE(versi_skema, 'legacy') DESC, id ASC
         ")->fetchAll();
 
         $this->render('super_admin/review_fakultas', [

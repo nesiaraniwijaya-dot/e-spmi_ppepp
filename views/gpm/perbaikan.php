@@ -41,7 +41,7 @@ $renderPerbaikanReviewBtn = function($doc, $btnLabel = 'Review & Putuskan') {
     $previewLinkUrl = $firstLink ? htmlspecialchars($firstLink['url'], ENT_QUOTES) : '';
     $previewDocTitle = $firstFile ? $firstFile['file_name'] : ($firstLink ? $doc['nama_dokumen'] : $doc['nama_dokumen']);
     $previewNarasi = $firstFile ? ($firstFile['narasi'] ?? '') : ($firstLink ? ($firstLink['narasi'] ?? '') : '');
-    $previewStandar = render_sub_standar_badges($firstFile ? ($firstFile['sub_bidang_ids'] ?? null) : ($firstLink ? ($firstLink['sub_bidang_ids'] ?? null) : null));
+    $previewStandar = render_item_standar_badges($firstFile ?: ($firstLink ?: []), $doc, true);
 
     $allFilesData = [];
     if (!empty($files)) {
@@ -57,7 +57,7 @@ $renderPerbaikanReviewBtn = function($doc, $btnLabel = 'Review & Putuskan') {
                 'name' => $f['file_name'] ?? 'Berkas ' . ($fIdx + 1),
                 'url' => base_url($f['file_path']),
                 'narasi' => $f['narasi'] ?? '',
-                'standar' => render_sub_standar_badges($f['sub_bidang_ids'] ?? null),
+                'standar' => render_item_standar_badges($f, $doc, true),
                 'size' => $f['file_size'] ?? ''
             ];
         }
@@ -74,7 +74,7 @@ $renderPerbaikanReviewBtn = function($doc, $btnLabel = 'Review & Putuskan') {
                 'name' => 'Tautan GDrive ' . ($lIdx + 1),
                 'url' => $l['url'],
                 'narasi' => $l['narasi'] ?? '',
-                'standar' => render_sub_standar_badges($l['sub_bidang_ids'] ?? null),
+                'standar' => render_item_standar_badges($l, $doc, true),
                 'size' => ''
             ];
         }
@@ -576,17 +576,9 @@ $renderPerbaikanAttachmentCell = function($doc) {
                                             <?= siklus_badge($doc['siklus']) ?>
                                         </td>
 
-                                        <!-- Bidang Standar -->
+                                        <!-- Bidang & Standar -->
                                         <td class="py-3 px-3" style="border-end: 1px solid #F1F5F9;">
-                                            <div class="small fw-semibold text-secondary" style="line-height: 1.35;">
-                                                <?= htmlspecialchars($doc['nama_bidang'] ?? 'Standar Mutu') ?>
-                                            </div>
-                                            <?php if (!empty($doc['nama_sub_bidang'])): ?>
-                                                <div class="text-muted small mt-1 d-flex align-items-center gap-1" style="font-size: 0.71rem;">
-                                                    <i class="fas fa-angle-right text-secondary opacity-75"></i>
-                                                    <span><?= htmlspecialchars($doc['nama_sub_bidang']) ?></span>
-                                                </div>
-                                            <?php endif; ?>
+                                            <?= render_doc_bidang_and_standards_cell($doc) ?>
                                         </td>
 
                                         <!-- Catatan LPM (Terbaca Langsung oleh GPM + Modal Detail) -->
@@ -769,15 +761,7 @@ $renderPerbaikanAttachmentCell = function($doc) {
                                         </td>
 
                                         <td class="py-3 px-3" style="border-end: 1px solid #F1F5F9;">
-                                            <div class="small fw-semibold text-secondary" style="line-height: 1.35;">
-                                                <?= htmlspecialchars($doc['nama_bidang'] ?? 'Standar Mutu') ?>
-                                            </div>
-                                            <?php if (!empty($doc['nama_sub_bidang'])): ?>
-                                                <div class="text-muted small mt-1 d-flex align-items-center gap-1" style="font-size: 0.71rem;">
-                                                    <i class="fas fa-angle-right text-secondary opacity-75"></i>
-                                                    <span><?= htmlspecialchars($doc['nama_sub_bidang']) ?></span>
-                                                </div>
-                                            <?php endif; ?>
+                                            <?= render_doc_bidang_and_standards_cell($doc) ?>
                                         </td>
 
                                         <td class="py-3 px-3 text-start" style="border-end: 1px solid #F1F5F9;">
@@ -971,15 +955,7 @@ $renderPerbaikanAttachmentCell = function($doc) {
                                         </td>
 
                                         <td class="py-3 px-3" style="border-end: 1px solid #F1F5F9;">
-                                            <div class="small fw-semibold text-secondary" style="line-height: 1.35;">
-                                                <?= htmlspecialchars($doc['nama_bidang'] ?? 'Standar Mutu') ?>
-                                            </div>
-                                            <?php if (!empty($doc['nama_sub_bidang'])): ?>
-                                                <div class="text-muted small mt-1 d-flex align-items-center gap-1" style="font-size: 0.71rem;">
-                                                    <i class="fas fa-angle-right text-secondary opacity-75"></i>
-                                                    <span><?= htmlspecialchars($doc['nama_sub_bidang']) ?></span>
-                                                </div>
-                                            <?php endif; ?>
+                                            <?= render_doc_bidang_and_standards_cell($doc) ?>
                                         </td>
 
                                         <td class="py-3 px-3 text-start" style="border-end: 1px solid #F1F5F9;">
@@ -1165,15 +1141,7 @@ $renderPerbaikanAttachmentCell = function($doc) {
                                         </td>
 
                                         <td class="py-3 px-3" style="border-end: 1px solid #F1F5F9;">
-                                            <div class="small fw-semibold text-secondary" style="line-height: 1.35;">
-                                                <?= htmlspecialchars($doc['nama_bidang'] ?? 'Standar Mutu') ?>
-                                            </div>
-                                            <?php if (!empty($doc['nama_sub_bidang'])): ?>
-                                                <div class="text-muted small mt-1 d-flex align-items-center gap-1" style="font-size: 0.71rem;">
-                                                    <i class="fas fa-angle-right text-secondary opacity-75"></i>
-                                                    <span><?= htmlspecialchars($doc['nama_sub_bidang']) ?></span>
-                                                </div>
-                                            <?php endif; ?>
+                                            <?= render_doc_bidang_and_standards_cell($doc) ?>
                                         </td>
 
                                         <td class="py-3 px-3" style="border-end: 1px solid #F1F5F9;">
@@ -1961,11 +1929,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     </div>
                     <h6 class="fw-bold text-dark-blue mb-1" style="line-height: 1.4;"><?= htmlspecialchars($doc['nama_dokumen']) ?></h6>
                     <div class="text-muted small" style="font-size: 0.75rem;">
-                        <span><i class="fas fa-folder me-1"></i><?= htmlspecialchars($doc['nama_bidang'] ?? 'Standar Mutu') ?></span>
-                        <span class="mx-1">&bull;</span>
-                        <span><i class="far fa-calendar me-1"></i>TA <?= htmlspecialchars($doc['tahun_akademik'] ?? '-') ?></span>
-                        <span class="mx-1">&bull;</span>
-                        <span><i class="fas fa-arrows-spin me-1"></i><?= strtoupper($doc['siklus'] ?? 'PPEPP') ?></span>
+                        <?= render_doc_bidang_and_standards_cell($doc, true) ?>
+                        <div class="mt-1">
+                            <span><i class="far fa-calendar me-1"></i>TA <?= htmlspecialchars($doc['tahun_akademik'] ?? '-') ?></span>
+                            <span class="mx-1">&bull;</span>
+                            <span><i class="fas fa-arrows-spin me-1"></i><?= strtoupper($doc['siklus'] ?? 'PPEPP') ?></span>
+                        </div>
                     </div>
                 </div>
 

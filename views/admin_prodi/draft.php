@@ -221,14 +221,7 @@ $totalDraft = $totalDraft ?? count($documents);
                                     <?= siklus_badge($doc['siklus']) ?>
                                 </td>
                                 <td class="py-3.5 px-3.5" style="border-end: 1px solid #F1F5F9;">
-                                    <div class="small fw-semibold text-secondary" style="line-height: 1.35;">
-                                        <?= htmlspecialchars($doc['nama_bidang'] ?? '-') ?>
-                                    </div>
-                                    <?php if (!empty($doc['nama_sub_bidang'])): ?>
-                                        <div class="text-muted small mt-0.5" style="font-size: 0.72rem; line-height: 1.3;">
-                                            <?= htmlspecialchars($doc['nama_sub_bidang']) ?>
-                                        </div>
-                                    <?php endif; ?>
+                                    <?= render_doc_bidang_and_standards_cell($doc) ?>
                                 </td>
                                 <td class="py-3.5 px-3 text-center" style="border-end: 1px solid #F1F5F9;">
                                     <?php if ($isKombinasi): ?>

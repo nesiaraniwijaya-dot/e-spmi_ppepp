@@ -2478,6 +2478,9 @@ function initDocumentTable(table) {
     }
 
     // Attach listeners
+    if (typeof window.syncStandarFilterByTahun === 'function' && bidangFilter && tahunFilter) {
+        window.syncStandarFilterByTahun(tahunFilter.value, bidangFilter);
+    }
     if (searchInput) {
         searchInput.addEventListener('input', applyFilters);
     }
@@ -2485,7 +2488,12 @@ function initDocumentTable(table) {
         bidangFilter.addEventListener('change', applyFilters);
     }
     if (tahunFilter) {
-        tahunFilter.addEventListener('change', applyFilters);
+        tahunFilter.addEventListener('change', function () {
+            if (typeof window.syncStandarFilterByTahun === 'function' && bidangFilter) {
+                window.syncStandarFilterByTahun(this.value, bidangFilter);
+            }
+            applyFilters();
+        });
     }
     if (perPageSelect) {
         perPageSelect.addEventListener('change', function () {

@@ -195,13 +195,10 @@ require ROOT_PATH . '/views/public/components/ppepp_unit_nav.php';
 
                     <!-- Baris 2: Filter Bidang & Tahun Akademik -->
                     <div class="row g-2.5 align-items-center">
-                        <!-- Bidang Filter -->
+                        <!-- Bidang / Standar Filter -->
                         <div class="col-md-6 col-sm-6">
                             <select id="tableBidangFilter" class="form-select bg-light">
-                                <option value="">Semua Bidang</option>
-                                <?php foreach ($bidangList as $b): ?>
-                                    <option value="<?= $b['id'] ?>"><?= htmlspecialchars($b['nama_bidang']) ?></option>
-                                <?php endforeach; ?>
+                                <?= render_bidang_filter_options($bidangList ?? [], '', '', 'Semua Bidang / Standar') ?>
                             </select>
                         </div>
 
@@ -393,7 +390,7 @@ function renderFakultasDocTable(array $docs, string $tableId = ''): void {
                                                                     data-doc-title="<?= htmlspecialchars($fItem['file_name']) ?>"
                                                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                                     data-doc-narasi="<?= htmlspecialchars($fItem['narasi'] ?? '') ?>"
-                                                                    data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($fItem['sub_bidang_ids'] ?? null)) ?>"
+                                                                    data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($fItem, $doc, true)) ?>"
                                                                     data-public-limit="<?= $fLimit ?>"
                                                                     data-can-download="<?= $fCanDl ?>"
                                                                     data-file-type="<?= htmlspecialchars($fType) ?>"
@@ -405,7 +402,7 @@ function renderFakultasDocTable(array $docs, string $tableId = ''): void {
                                                                     </span>
                                                                     <span class="badge bg-light text-muted border flex-shrink-0" style="font-size: 0.65rem;"><?= htmlspecialchars($fItem['file_size'] ?: $fTag) ?></span>
                                                                 </div>
-                                                                <?= render_sub_standar_badges($fItem['sub_bidang_ids'] ?? null) ?>
+                                                                <?= render_item_standar_badges($fItem, $doc, false) ?>
                                                                 <?php if (!empty($fItem['narasi'])): ?>
                                                                     <div class="small text-muted bg-light p-1.5 rounded border border-light-subtle" style="font-size: 0.72rem; line-height: 1.45; white-space: pre-line; word-break: break-word;">
                                                                         <i class="fas fa-quote-left text-primary opacity-50 me-1"></i><?= htmlspecialchars($fItem['narasi']) ?>
@@ -437,7 +434,7 @@ function renderFakultasDocTable(array $docs, string $tableId = ''): void {
                                                         data-doc-title="<?= htmlspecialchars($singleFile['file_name']) ?>"
                                                         data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                         data-doc-narasi="<?= htmlspecialchars($singleFile['narasi'] ?? '') ?>"
-                                                        data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($singleFile['sub_bidang_ids'] ?? null)) ?>"
+                                                        data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($singleFile, $doc, true)) ?>"
                                                         data-public-limit="<?= $sLimit ?>"
                                                         data-can-download="<?= $sCanDl ?>"
                                                         data-file-type="<?= htmlspecialchars($sType) ?>"
@@ -491,7 +488,7 @@ function renderFakultasDocTable(array $docs, string $tableId = ''): void {
                                                                     data-doc-title="<?= htmlspecialchars($doc['nama_dokumen']) . ' (Tautan #' . ($lIdx + 1) . ')' ?>"
                                                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                                     data-doc-narasi="<?= htmlspecialchars($gNarasi) ?>"
-                                                                    data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($linkObj['sub_bidang_ids'] ?? null)) ?>"
+                                                                    data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($linkObj, $doc, true)) ?>"
                                                                     data-can-access="<?= $canAccessLink ? 1 : 0 ?>"
                                                                     data-can-download="<?= $gCanDl ?>">
                                                                 <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
@@ -505,7 +502,7 @@ function renderFakultasDocTable(array $docs, string $tableId = ''): void {
                                                                         <span class="badge bg-secondary bg-opacity-10 text-secondary flex-shrink-0" style="font-size: 0.65rem;"><i class="fas fa-lock me-0.5"></i> Terbatas</span>
                                                                     <?php endif; ?>
                                                                 </div>
-                                                                <?= render_sub_standar_badges($linkObj['sub_bidang_ids'] ?? null) ?>
+                                                                <?= render_item_standar_badges($linkObj, $doc, false) ?>
                                                                 <?php if (!empty($gNarasi)): ?>
                                                                     <div class="small text-muted bg-light p-1.5 rounded border border-light-subtle" style="font-size: 0.72rem; line-height: 1.45; white-space: pre-line; word-break: break-word;">
                                                                         <i class="fas fa-quote-left text-primary opacity-50 me-1"></i><?= htmlspecialchars($gNarasi) ?>
@@ -530,7 +527,7 @@ function renderFakultasDocTable(array $docs, string $tableId = ''): void {
                                                     data-doc-title="<?= htmlspecialchars($doc['nama_dokumen']) ?>"
                                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                     data-doc-narasi="<?= htmlspecialchars($singleLink['narasi'] ?? '') ?>"
-                                                    data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($singleLink['sub_bidang_ids'] ?? null)) ?>"
+                                                    data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($singleLink, $doc, true)) ?>"
                                                     data-can-access="<?= $canAccessSingle ? 1 : 0 ?>"
                                                     data-can-download="<?= $sLinkCanDl ?>"
                                                     title="<?= htmlspecialchars($singleLink['narasi'] ?? '') ?>">

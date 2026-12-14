@@ -254,6 +254,9 @@ function parse_external_links(?string $raw): array {
                         'can_download_public' => (int)($item['can_download_public'] ?? 0),
                         'sub_bidang_ids' => !empty($item['sub_bidang_ids']) && is_array($item['sub_bidang_ids']) 
                             ? array_values(array_filter(array_map('intval', $item['sub_bidang_ids']))) 
+                            : [],
+                        'butir_ids' => !empty($item['butir_ids']) && is_array($item['butir_ids'])
+                            ? array_values(array_filter(array_map('intval', $item['butir_ids'])))
                             : []
                     ];
                 } elseif (is_string($item) && trim($item) !== '') {
@@ -263,7 +266,8 @@ function parse_external_links(?string $raw): array {
                         'url' => $normUrl,
                         'narasi' => '',
                         'can_download_public' => 0,
-                        'sub_bidang_ids' => []
+                        'sub_bidang_ids' => [],
+                        'butir_ids' => []
                     ];
                 }
             }
@@ -280,7 +284,8 @@ function parse_external_links(?string $raw): array {
                 'url' => $normUrl,
                 'narasi' => '',
                 'can_download_public' => 0,
-                'sub_bidang_ids' => []
+                'sub_bidang_ids' => [],
+                'butir_ids' => []
             ];
         }
     }
@@ -412,6 +417,20 @@ function get_landing_setting(string $key, string $default = ''): string {
 }
 
 /**
+ * Cek apakah Tahun Akademik atau Tanggal Dokumen termasuk Skema Standar 2026/2027 ke atas
+ */
+function is_new_standar_period(?string $tahunAkademik = null, ?string $tanggalDokumen = null): bool {
+    $ta = normalize_tahun_akademik($tahunAkademik ?? '');
+    if ($ta === '' && !empty($tanggalDokumen)) {
+        $ta = calculate_tahun_akademik_from_date($tanggalDokumen);
+    }
+    if (preg_match('/^(\d{4})\//', $ta, $m)) {
+        return ((int)$m[1] >= 2026);
+    }
+    return false;
+}
+
+/**
  * Mendapatkan peta seluruh sub bidang standar terindeks ID
  */
 function get_all_sub_bidang_map(): array {
@@ -422,7 +441,10 @@ function get_all_sub_bidang_map(): array {
         if (class_exists('Database')) {
             $db = Database::getInstance()->getConnection();
             $rows = $db->query("
-                SELECT sb.id, sb.bidang_id, sb.kode_sub_bidang, sb.nama_sub_bidang, b.nama_bidang, b.kode_bidang
+                SELECT sb.id, sb.bidang_id, sb.kode_sub_bidang, sb.nama_sub_bidang,
+                       COALESCE(sb.versi_skema, 'legacy') AS versi_skema,
+                       b.nama_bidang, b.kode_bidang,
+                       COALESCE(b.versi_skema, 'legacy') AS bidang_versi_skema
                 FROM sub_bidang_standar sb
                 LEFT JOIN bidang_standar b ON sb.bidang_id = b.id
                 WHERE sb.is_active = 1
@@ -439,7 +461,109 @@ function get_all_sub_bidang_map(): array {
 }
 
 /**
- * Render label badge standar mutu (Nama standar langsung tanpa kode)
+ * Mendapatkan peta seluruh butir pernyataan standar skema 2026/2027+ terindeks ID
+ */
+function get_all_butir_standar_map(): array {
+    static $butirCache = null;
+    if ($butirCache !== null) return $butirCache;
+    $butirCache = [];
+    try {
+        if (class_exists('Database')) {
+            $db = Database::getInstance()->getConnection();
+            $rows = $db->query("
+                SELECT bt.id, bt.bidang_id, bt.sub_bidang_id, bt.nama_topik, bt.nomor_standar,
+                       bt.pernyataan_standar, bt.indikator, bt.referensi_pasal, bt.strategi_pemenuhan,
+                       bt.penanggung_jawab, bt.scope, bt.fakultas_id, bt.prodi_id, bt.sort_order,
+                       sb.nama_sub_bidang, sb.kode_sub_bidang,
+                       b.nama_bidang, b.kode_bidang
+                FROM standar_butir_items bt
+                LEFT JOIN sub_bidang_standar sb ON bt.sub_bidang_id = sb.id
+                LEFT JOIN bidang_standar b ON bt.bidang_id = b.id
+                WHERE bt.is_active = 1
+                ORDER BY bt.bidang_id ASC, bt.sort_order ASC, bt.id ASC
+            ")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $r) {
+                $butirCache[(int)$r['id']] = $r;
+            }
+        }
+    } catch (\Throwable $e) {
+        $butirCache = [];
+    }
+    return $butirCache;
+}
+
+/**
+ * Format label ringkas & tooltip lengkap untuk satu butir standar skema 2026/2027+
+ */
+function format_butir_standar_labels(array $butir): array {
+    $rootName = trim((string)($butir['nama_bidang'] ?? 'Standar Utama'));
+    $subName = trim((string)($butir['nama_sub_bidang'] ?? 'Kelompok Standar'));
+    $topik = trim((string)($butir['nama_topik'] ?? ''));
+    $nomor = trim((string)($butir['nomor_standar'] ?? '-'));
+    $pernyataan = trim((string)($butir['pernyataan_standar'] ?? ''));
+    $compact = $subName . ' • ' . $nomor;
+    $topicPart = ($topik !== '' && strcasecmp($topik, $subName) !== 0) ? " ({$topik})" : '';
+    $tooltip = "{$rootName} › {$subName}{$topicPart} • No. {$nomor}: {$pernyataan}";
+    return [
+        'compact' => $compact,
+        'path' => "{$rootName} › {$subName} • No. {$nomor}",
+        'tooltip' => $tooltip,
+        'pernyataan' => $pernyataan,
+        'topik' => $topik,
+        'nomor' => $nomor,
+        'sub_name' => $subName,
+        'root_name' => $rootName,
+    ];
+}
+
+/**
+ * Render badge label untuk daftar butir standar skema 2026/2027+
+ */
+function render_butir_standar_badges($butirIds = null, ?array $customMap = null, bool $showStatement = false): string {
+    if (empty($butirIds)) return '';
+    if (is_string($butirIds)) {
+        $decoded = json_decode($butirIds, true);
+        if (is_array($decoded)) {
+            $butirIds = $decoded;
+        } elseif (is_numeric($butirIds)) {
+            $butirIds = [(int)$butirIds];
+        } else {
+            return '';
+        }
+    } elseif (is_numeric($butirIds)) {
+        $butirIds = [(int)$butirIds];
+    }
+    if (!is_array($butirIds) || empty($butirIds)) return '';
+
+    $map = $customMap ?? get_all_butir_standar_map();
+    $html = '';
+    foreach ($butirIds as $bId) {
+        $bId = (int)$bId;
+        if (!isset($map[$bId])) continue;
+        $lbl = format_butir_standar_labels($map[$bId]);
+        if ($showStatement) {
+            $html .= '<div class="p-2 rounded-3 border bg-white shadow-2xs mb-1.5" style="border-color:#CBD5E1 !important;">'
+                . '<div class="d-flex flex-wrap align-items-center gap-1.5 mb-1">'
+                . '<span class="badge rounded-pill px-2 py-0.5 border" style="background:#EEF2FF; color:#4338CA; border-color:#C7D2FE !important; font-size:0.7rem; font-weight:700;">' . htmlspecialchars($lbl['root_name']) . '</span>'
+                . '<span class="badge rounded-pill px-2 py-0.5 border" style="background:#EFF6FF; color:#1D4ED8; border-color:#BFDBFE !important; font-size:0.7rem; font-weight:700;">' . htmlspecialchars($lbl['compact']) . '</span>'
+                . ($lbl['topik'] !== '' && strcasecmp($lbl['topik'], $lbl['sub_name']) !== 0 ? '<span class="text-muted" style="font-size:0.7rem;">' . htmlspecialchars($lbl['topik']) . '</span>' : '')
+                . '</div>'
+                . '<div class="text-dark lh-sm" style="font-size:0.78rem;">' . nl2br(htmlspecialchars($lbl['pernyataan'])) . '</div>'
+                . '</div>';
+        } else {
+            $html .= '<span class="badge rounded-pill px-2 py-0.5 d-inline-flex align-items-center border shadow-2xs me-1 mb-0.5 text-wrap text-start" '
+                . 'style="background:#EEF2FF; color:#3730A3; border-color:#C7D2FE !important; font-size:0.69rem; font-weight:600; line-height:1.3; white-space:normal !important; max-width:100%;" '
+                . 'title="' . htmlspecialchars($lbl['tooltip']) . '">'
+                . '<i class="fas fa-list-check text-indigo opacity-75 me-1 flex-shrink-0" style="font-size:0.65rem; color:#4F46E5 !important;"></i>'
+                . '<span>' . htmlspecialchars($lbl['compact']) . '</span>'
+                . '</span>';
+        }
+    }
+    return $html;
+}
+
+/**
+ * Render label badge standar mutu (mendukung legacy sub_bidang_ids & otomatis jika terpasang butir 2026)
  */
 function render_sub_standar_badges($subIds = null, array $customMap = null): string {
     if (empty($subIds)) return '';
@@ -470,79 +594,251 @@ function render_sub_standar_badges($subIds = null, array $customMap = null): str
 }
 
 /**
- * Analisis adaptif standar SPMI dan bidang untuk sebuah dokumen
- * Mengumpulkan seluruh sub_bidang_ids dari file lampiran, link eksternal, atau dokumen induk
- * dan mengembalikan HTML adaptif yang rapi agar tidak menumpuk di baris tabel.
+ * Render badge standar untuk satu berkas atau tautan (otomatis pilih Butir 2026+ bila tersedia, atau Sub-Bidang legacy)
  */
-function get_doc_adaptive_standards_and_bidang(array $doc, array $subBidangMap = null): array {
+function render_item_standar_badges(array $item, array $docFallback = [], bool $showStatement = false): string {
+    $rawButir = $item['butir_ids'] ?? ($docFallback['butir_ids'] ?? null);
+    if (!empty($rawButir)) {
+        $butirHtml = render_butir_standar_badges($rawButir, null, $showStatement);
+        if ($butirHtml !== '') {
+            return $butirHtml;
+        }
+    }
+    $rawSub = $item['sub_bidang_ids'] ?? ($docFallback['sub_bidang_id'] ?? null);
+    return render_sub_standar_badges($rawSub);
+}
+
+/**
+ * Analisis adaptif standar SPMI dan bidang/standar utama untuk sebuah dokumen.
+ * Mendukung otomatis Skema < 2026/2027 (Bidang + Sub-Standar) & Skema 2026/2027+ (Standar + Kelompok + Nomor & Pernyataan Butir)
+ * termasuk fallback aman bagi data lampau/uji yang belum dimigrasi.
+ */
+function get_doc_adaptive_standards_and_bidang(array $doc, array $subBidangMap = null, array $butirMap = null): array {
     $map = $subBidangMap ?? get_all_sub_bidang_map();
+    $bMap = $butirMap ?? get_all_butir_standar_map();
     $files = $doc['files'] ?? [];
     $gdriveLinks = parse_external_links($doc['external_link'] ?? '');
-    
+
+    $parseIdArray = static function ($raw): array {
+        if (empty($raw)) return [];
+        $arr = is_array($raw) ? $raw : json_decode((string)$raw, true);
+        if (!is_array($arr)) {
+            $arr = is_numeric($raw) ? [(int)$raw] : [];
+        }
+        return array_values(array_filter(array_map('intval', $arr)));
+    };
+
     $fileBreakdown = [];
     $allSubIds = [];
+    $allButirIds = [];
     $bidangIds = [];
 
     if (!empty($doc['bidang_id'])) {
         $bidangIds[] = (int)$doc['bidang_id'];
     }
+    $docFallbackButirs = $parseIdArray($doc['butir_ids'] ?? null);
 
     if (!empty($files)) {
         foreach ($files as $idx => $f) {
             $fName = $f['file_name'] ?? ('Berkas ' . ($idx + 1));
-            $rawSubs = $f['sub_bidang_ids'] ?? null;
-            $subIds = [];
-            if (!empty($rawSubs)) {
-                $subIds = is_array($rawSubs) ? $rawSubs : json_decode($rawSubs, true);
-                if (!is_array($subIds)) $subIds = is_numeric($rawSubs) ? [(int)$rawSubs] : [];
+            $subIds = $parseIdArray($f['sub_bidang_ids'] ?? null);
+            $butirIds = $parseIdArray($f['butir_ids'] ?? null);
+            if (empty($butirIds) && !empty($docFallbackButirs)) {
+                $butirIds = $docFallbackButirs;
             }
-            $subIds = array_values(array_filter(array_map('intval', $subIds)));
-            if (empty($subIds) && !empty($doc['sub_bidang_id'])) {
+            if (empty($subIds) && empty($butirIds) && !empty($doc['sub_bidang_id'])) {
                 $subIds = [(int)$doc['sub_bidang_id']];
             }
             $fileBreakdown[] = [
                 'type' => 'file',
                 'title' => $fName,
-                'sub_ids' => $subIds
+                'sub_ids' => $subIds,
+                'butir_ids' => $butirIds
             ];
-            foreach ($subIds as $sid) {
-                $allSubIds[] = $sid;
-            }
+            foreach ($subIds as $sid) $allSubIds[] = $sid;
+            foreach ($butirIds as $bid) $allButirIds[] = $bid;
         }
     }
 
     if (!empty($gdriveLinks)) {
         foreach ($gdriveLinks as $idx => $l) {
-            $lTitle = !empty($l['narasi']) ? $l['narasi'] : ('Tautan GDrive #' . ($idx + 1));
-            $subIds = $l['sub_bidang_ids'] ?? [];
-            if (!is_array($subIds)) $subIds = [];
-            $subIds = array_values(array_filter(array_map('intval', $subIds)));
-            if (empty($subIds) && !empty($doc['sub_bidang_id'])) {
+            $lTitle = !empty($l['narasi']) ? $l['narasi'] : (!empty($l['label']) ? $l['label'] : ('Tautan Cloud #' . ($idx + 1)));
+            $subIds = $parseIdArray($l['sub_bidang_ids'] ?? []);
+            $butirIds = $parseIdArray($l['butir_ids'] ?? []);
+            if (empty($butirIds) && !empty($docFallbackButirs)) {
+                $butirIds = $docFallbackButirs;
+            }
+            if (empty($subIds) && empty($butirIds) && !empty($doc['sub_bidang_id'])) {
                 $subIds = [(int)$doc['sub_bidang_id']];
             }
             $fileBreakdown[] = [
                 'type' => 'link',
                 'title' => $lTitle,
-                'sub_ids' => $subIds
+                'sub_ids' => $subIds,
+                'butir_ids' => $butirIds
             ];
-            foreach ($subIds as $sid) {
-                $allSubIds[] = $sid;
+            foreach ($subIds as $sid) $allSubIds[] = $sid;
+            foreach ($butirIds as $bid) $allButirIds[] = $bid;
+        }
+    }
+
+    if (empty($fileBreakdown)) {
+        if (!empty($docFallbackButirs)) {
+            $allButirIds = $docFallbackButirs;
+            $fileBreakdown[] = [
+                'type' => 'doc',
+                'title' => $doc['nama_dokumen'] ?? 'Dokumen',
+                'sub_ids' => [],
+                'butir_ids' => $docFallbackButirs
+            ];
+        } elseif (!empty($doc['sub_bidang_id'])) {
+            $sid = (int)$doc['sub_bidang_id'];
+            $allSubIds[] = $sid;
+            $fileBreakdown[] = [
+                'type' => 'doc',
+                'title' => $doc['nama_dokumen'] ?? 'Dokumen',
+                'sub_ids' => [$sid],
+                'butir_ids' => []
+            ];
+        }
+    } else {
+        // Juga masukkan docFallbackButirs jika file/link belum menyimpan butir_ids per item
+        foreach ($docFallbackButirs as $dbid) {
+            if (!in_array($dbid, $allButirIds, true)) {
+                $allButirIds[] = $dbid;
             }
         }
     }
 
-    if (empty($fileBreakdown) && !empty($doc['sub_bidang_id'])) {
-        $sid = (int)$doc['sub_bidang_id'];
-        $allSubIds[] = $sid;
-        $fileBreakdown[] = [
-            'type' => 'doc',
-            'title' => $doc['nama_dokumen'] ?? 'Dokumen',
-            'sub_ids' => [$sid]
+    $allButirIds = array_values(array_unique(array_filter($allButirIds)));
+    $allSubIds = array_values(array_unique(array_filter($allSubIds)));
+
+    // JALUR 1: SKEMA 2026/2027+ (Berbasis Butir Pernyataan Standar)
+    if (!empty($allButirIds)) {
+        $uniqueStandards = [];
+        $uniqueBidangs = [];
+        $butirDetails = [];
+
+        foreach ($allButirIds as $btId) {
+            if (!isset($bMap[$btId])) continue;
+            $bt = $bMap[$btId];
+            $lbl = format_butir_standar_labels($bt);
+            $uniqueStandards[$btId] = $lbl['compact'];
+            $butirDetails[$btId] = $lbl + ['id' => $btId, 'bidang_id' => (int)$bt['bidang_id'], 'sub_bidang_id' => (int)$bt['sub_bidang_id']];
+
+            $rootName = $lbl['root_name'];
+            $bId = (int)($bt['bidang_id'] ?? 0);
+            if ($rootName !== '' && !in_array($rootName, $uniqueBidangs, true)) {
+                $uniqueBidangs[] = $rootName;
+            }
+            if ($bId > 0 && !in_array($bId, $bidangIds, true)) {
+                $bidangIds[] = $bId;
+            }
+        }
+
+        if (empty($uniqueBidangs) && !empty($doc['nama_bidang'])) {
+            $uniqueBidangs[] = $doc['nama_bidang'];
+        }
+
+        $stdCount = count($uniqueStandards);
+        $standardsHtml = '';
+        if ($stdCount === 1) {
+            $firstId = array_key_first($uniqueStandards);
+            $det = $butirDetails[$firstId];
+            $compactTxt = htmlspecialchars($det['compact']);
+            $tooltipTxt = htmlspecialchars($det['tooltip']);
+            $standardsHtml = '<span class="badge rounded-pill px-2.5 py-1 d-inline-flex align-items-center border shadow-2xs me-1 mb-1" '
+                . 'style="background:#EEF2FF; color:#3730A3; border-color:#C7D2FE !important; font-size:0.74rem; font-weight:600; line-height:1.4;" '
+                . 'title="' . $tooltipTxt . '">'
+                . '<i class="fas fa-list-check opacity-75 me-1.5 flex-shrink-0" style="font-size:0.7rem; color:#4F46E5 !important;"></i>'
+                . '<span class="text-truncate" style="max-width:240px;">' . $compactTxt . '</span></span>';
+        } elseif ($stdCount > 1) {
+            $firstId = array_key_first($uniqueStandards);
+            $firstDet = $butirDetails[$firstId];
+            $remainingCount = $stdCount - 1;
+
+            $dropdownItemsHtml = '';
+            foreach ($fileBreakdown as $fb) {
+                $fButirs = !empty($fb['butir_ids']) ? $fb['butir_ids'] : $docFallbackButirs;
+                if (empty($fButirs)) continue;
+                $fTitle = htmlspecialchars($fb['title']);
+                $fIcon = $fb['type'] === 'file' ? 'fa-file-lines text-indigo' : 'fa-link text-primary';
+                $fButirHtml = '';
+                foreach ($fButirs as $btId) {
+                    if (!isset($butirDetails[$btId])) continue;
+                    $d = $butirDetails[$btId];
+                    $fButirHtml .= '<div class="p-1.5 rounded bg-light border mb-1" style="font-size:0.72rem;">'
+                        . '<div class="fw-bold text-primary mb-0.5">' . htmlspecialchars($d['path']) . '</div>'
+                        . '<div class="text-dark lh-sm">' . htmlspecialchars($d['pernyataan']) . '</div>'
+                        . '</div>';
+                }
+                if ($fButirHtml !== '') {
+                    $dropdownItemsHtml .= '<li class="mb-2 pb-2 border-bottom border-light">'
+                        . '<div class="fw-semibold text-dark text-truncate mb-1" style="font-size:0.75rem;" title="' . $fTitle . '"><i class="fas ' . $fIcon . ' me-1"></i>' . $fTitle . '</div>'
+                        . $fButirHtml
+                        . '</li>';
+                }
+            }
+
+            $standardsHtml = '<div class="d-inline-flex flex-wrap align-items-center gap-1 mt-1">';
+            $standardsHtml .= '<span class="badge rounded-pill px-2.5 py-1 d-inline-flex align-items-center border shadow-2xs me-0.5" '
+                . 'style="background:#EEF2FF; color:#3730A3; border-color:#C7D2FE !important; font-size:0.74rem; font-weight:600; line-height:1.4;" '
+                . 'title="' . htmlspecialchars($firstDet['tooltip']) . '">'
+                . '<i class="fas fa-list-check opacity-75 me-1.5 flex-shrink-0" style="font-size:0.7rem; color:#4F46E5 !important;"></i>'
+                . '<span class="text-truncate" style="max-width:200px;">' . htmlspecialchars($firstDet['compact']) . '</span></span>';
+            $standardsHtml .= '<div class="dropdown d-inline-block">';
+            $standardsHtml .= '<button type="button" class="badge rounded-pill px-2.5 py-1 d-inline-flex align-items-center border shadow-2xs dropdown-toggle btn-link text-decoration-none" '
+                . 'style="background:#F0FDF4; color:#15803D; border-color:#BBF7D0 !important; font-size:0.74rem; font-weight:600; cursor:pointer;" '
+                . 'data-bs-toggle="dropdown" aria-expanded="false" title="Klik untuk melihat rincian nomor & pernyataan standar">'
+                . '<i class="fas fa-layer-group me-1.5 text-success" style="font-size:0.7rem;"></i><span>+' . $remainingCount . ' Standar</span></button>';
+            $standardsHtml .= '<ul class="dropdown-menu dropdown-menu-start shadow-lg border-0 p-2.5 rounded-3" style="min-width: 310px; max-width: min(92vw, 440px); max-height: 360px; overflow-y: auto; font-size: 0.78rem;">';
+            $standardsHtml .= '<li class="dropdown-header text-muted fw-bold px-1 py-1" style="font-size: 0.68rem; letter-spacing: 0.4px;">RINCIAN PERNYATAAN STANDAR (2026+):</li>';
+            $standardsHtml .= $dropdownItemsHtml;
+            $standardsHtml .= '</ul></div></div>';
+        }
+
+        $bidangHtml = '';
+        $bCount = count($uniqueBidangs);
+        if ($bCount <= 1) {
+            $singleBidang = !empty($uniqueBidangs) ? $uniqueBidangs[0] : ($doc['nama_bidang'] ?: 'Standar Mutu 2026+');
+            $bidangHtml = '<div class="fw-semibold text-dark mb-0.5 d-flex align-items-center gap-1" style="font-size:0.84rem;"><span>' . htmlspecialchars($singleBidang) . '</span></div>';
+        } else {
+            $bidangItemsHtml = '';
+            foreach ($uniqueBidangs as $bName) {
+                $bidangItemsHtml .= '<li class="px-2 py-1 text-dark fw-semibold d-flex align-items-center gap-2" style="font-size:0.76rem;"><i class="fas fa-check-circle text-success" style="font-size:0.7rem;"></i><span>' . htmlspecialchars($bName) . '</span></li>';
+            }
+            $bidangHtml = '<div class="d-flex flex-column align-items-start gap-1">'
+                . '<div class="dropdown d-inline-block">'
+                . '<button type="button" class="badge rounded-pill px-2.5 py-1 d-inline-flex align-items-center border shadow-2xs dropdown-toggle btn-link text-decoration-none" style="background:#EEF2FF; color:#3730A3; border-color:#C7D2FE !important; font-size:0.74rem; font-weight:600; cursor:pointer;" data-bs-toggle="dropdown" aria-expanded="false">'
+                . '<i class="fas fa-cubes me-1.5" style="font-size:0.7rem;"></i><span>Multi-Standar (' . $bCount . ')</span></button>'
+                . '<ul class="dropdown-menu dropdown-menu-start shadow-lg border-0 p-2.5 rounded-3" style="min-width: 250px; font-size: 0.78rem;">'
+                . '<li class="dropdown-header text-muted fw-bold px-1 py-1" style="font-size: 0.68rem;">STANDAR UTAMA TERCAKUP:</li>'
+                . $bidangItemsHtml
+                . '</ul></div>'
+                . '<div class="text-muted text-truncate" style="font-size: 0.72rem; max-width: 175px;" title="' . htmlspecialchars(implode(', ', $uniqueBidangs)) . '">' . htmlspecialchars(implode(', ', $uniqueBidangs)) . '</div></div>';
+        }
+
+        $searchParts = [];
+        foreach ($butirDetails as $det) {
+            $searchParts[] = $det['root_name'] . ' ' . $det['sub_name'] . ' ' . $det['topik'] . ' ' . $det['nomor'] . ' ' . $det['pernyataan'];
+        }
+
+        return [
+            'is_new_scheme' => true,
+            'standards_count' => $stdCount,
+            'bidang_count' => $bCount,
+            'standards_html' => $standardsHtml,
+            'bidang_html' => $bidangHtml,
+            'bidang_ids' => array_values(array_unique(array_filter($bidangIds))),
+            'butir_ids' => $allButirIds,
+            'butir_details' => $butirDetails,
+            'standards_text' => implode(' ', $searchParts),
+            'unique_standards' => $uniqueStandards,
+            'unique_bidangs' => $uniqueBidangs
         ];
     }
 
-    $allSubIds = array_values(array_unique(array_filter($allSubIds)));
-
+    // JALUR 2: SKEMA LAMA (< 2026/2027) ATAU FALLBACK AMAN DOKUMEN UJI EKSISTING
     $uniqueStandards = [];
     $uniqueBidangs = [];
     foreach ($allSubIds as $sId) {
@@ -564,7 +860,6 @@ function get_doc_adaptive_standards_and_bidang(array $doc, array $subBidangMap =
         $uniqueBidangs[] = $doc['nama_bidang'];
     }
 
-    // 1. Render Standards HTML (Adaptive Pill & Dropdown)
     $standardsHtml = '';
     $stdCount = count($uniqueStandards);
     if ($stdCount === 1) {
@@ -611,7 +906,6 @@ function get_doc_adaptive_standards_and_bidang(array $doc, array $subBidangMap =
         $standardsHtml .= '</div>';
     }
 
-    // 2. Render Bidang HTML (Single vs Multi-Bidang Dropdown)
     $bidangHtml = '';
     $bCount = count($uniqueBidangs);
     if ($bCount <= 1) {
@@ -638,15 +932,300 @@ function get_doc_adaptive_standards_and_bidang(array $doc, array $subBidangMap =
     }
 
     return [
+        'is_new_scheme' => false,
         'standards_count' => $stdCount,
         'bidang_count' => $bCount,
         'standards_html' => $standardsHtml,
         'bidang_html' => $bidangHtml,
         'bidang_ids' => array_values(array_unique(array_filter($bidangIds))),
+        'butir_ids' => [],
+        'butir_details' => [],
         'standards_text' => implode(' ', $uniqueStandards),
         'unique_standards' => $uniqueStandards,
         'unique_bidangs' => $uniqueBidangs
     ];
+}
+
+/**
+ * Render sel/blok tampilan Bidang/Standar Utama + Nomor & Pernyataan (adaptif 2026+ & legacy)
+ */
+function render_doc_bidang_and_standards_cell(array $doc, bool $showStatement = false): string {
+    $adaptive = get_doc_adaptive_standards_and_bidang($doc);
+    $html = '<div style="line-height:1.35; word-break:break-word;">' . $adaptive['bidang_html'] . '</div>';
+    if ($showStatement && !empty($adaptive['butir_ids'])) {
+        $html .= '<div class="mt-1.5 d-flex flex-column gap-1">' . render_butir_standar_badges($adaptive['butir_ids'], null, true) . '</div>';
+    } elseif (!empty($adaptive['standards_html'])) {
+        $html .= '<div class="mt-1">' . $adaptive['standards_html'] . '</div>';
+    }
+    return $html;
+}
+
+/**
+ * Sinkronisasi butir standar skema 2026/2027+ untuk berkas ppepp_document_files
+ * Sekaligus menurunkan sub_bidang_id induknya agar filter kelompok & relasi lama tetap sinkron.
+ */
+function sync_file_butir(PDO $pdo, int $fileId, array $butirIds): array {
+    $butirIds = array_values(array_unique(array_filter(array_map('intval', $butirIds))));
+    $pdo->prepare("UPDATE ppepp_document_files SET butir_ids = ? WHERE id = ?")
+        ->execute([!empty($butirIds) ? json_encode($butirIds) : null, $fileId]);
+
+    $pdo->prepare("DELETE FROM ppepp_document_file_butir WHERE document_file_id = ?")->execute([$fileId]);
+    $derivedSubs = [];
+    $derivedBidangs = [];
+    if (!empty($butirIds)) {
+        $stmtIns = $pdo->prepare("INSERT IGNORE INTO ppepp_document_file_butir (document_file_id, butir_id) VALUES (?, ?)");
+        foreach ($butirIds as $bId) {
+            $stmtIns->execute([$fileId, $bId]);
+        }
+        $ph = implode(',', array_fill(0, count($butirIds), '?'));
+        $stmtMeta = $pdo->prepare("SELECT DISTINCT bidang_id, sub_bidang_id FROM standar_butir_items WHERE id IN ({$ph})");
+        $stmtMeta->execute($butirIds);
+        foreach ($stmtMeta->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if (!empty($r['sub_bidang_id'])) $derivedSubs[] = (int)$r['sub_bidang_id'];
+            if (!empty($r['bidang_id'])) $derivedBidangs[] = (int)$r['bidang_id'];
+        }
+    }
+    return [
+        'sub_bidang_ids' => array_values(array_unique($derivedSubs)),
+        'bidang_ids' => array_values(array_unique($derivedBidangs)),
+    ];
+}
+
+/**
+ * Sinkronisasi seluruh butir standar skema 2026/2027+ pada dokumen induk ppepp_documents
+ */
+function sync_document_butir(PDO $pdo, int $documentId, array $butirIds): array {
+    $butirIds = array_values(array_unique(array_filter(array_map('intval', $butirIds))));
+    $pdo->prepare("UPDATE ppepp_documents SET butir_ids = ? WHERE id = ?")
+        ->execute([!empty($butirIds) ? json_encode($butirIds) : null, $documentId]);
+
+    $pdo->prepare("DELETE FROM ppepp_document_butir WHERE document_id = ?")->execute([$documentId]);
+    $derivedSubs = [];
+    $derivedBidangs = [];
+    if (!empty($butirIds)) {
+        $stmtIns = $pdo->prepare("INSERT IGNORE INTO ppepp_document_butir (document_id, butir_id) VALUES (?, ?)");
+        foreach ($butirIds as $bId) {
+            $stmtIns->execute([$documentId, $bId]);
+        }
+        $ph = implode(',', array_fill(0, count($butirIds), '?'));
+        $stmtMeta = $pdo->prepare("SELECT DISTINCT bidang_id, sub_bidang_id FROM standar_butir_items WHERE id IN ({$ph})");
+        $stmtMeta->execute($butirIds);
+        foreach ($stmtMeta->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if (!empty($r['sub_bidang_id'])) $derivedSubs[] = (int)$r['sub_bidang_id'];
+            if (!empty($r['bidang_id'])) $derivedBidangs[] = (int)$r['bidang_id'];
+        }
+    }
+    return [
+        'sub_bidang_ids' => array_values(array_unique($derivedSubs)),
+        'bidang_ids' => array_values(array_unique($derivedBidangs)),
+    ];
+}
+
+/**
+ * Ambil opsi filter Bidang/Standar & Kelompok/Butir sesuai filter Tahun Akademik serta cakupan unit
+ */
+function get_bidang_standar_filter_options(PDO $db, ?string $tahunAkademik = '', ?int $fakultasId = null, ?int $prodiId = null): array {
+    $ta = trim((string)$tahunAkademik);
+    $schemaMode = 'all';
+    if ($ta !== '' && strcasecmp($ta, 'Semua') !== 0) {
+        $schemaMode = is_new_standar_period($ta) ? '2026' : 'legacy';
+    }
+
+    $scopeCondB = "(scope = 'universitas'";
+    $paramsB = [];
+    if ($prodiId && $fakultasId) {
+        $scopeCondB .= " OR (scope = 'fakultas' AND fakultas_id = ?) OR (scope = 'prodi' AND prodi_id = ?)";
+        $paramsB[] = $fakultasId;
+        $paramsB[] = $prodiId;
+    } elseif ($fakultasId) {
+        $scopeCondB .= " OR (scope = 'fakultas' AND fakultas_id = ?) OR (scope = 'prodi' AND prodi_id IN (SELECT id FROM prodis WHERE fakultas_id = ?))";
+        $paramsB[] = $fakultasId;
+        $paramsB[] = $fakultasId;
+    } elseif ($prodiId) {
+        $scopeCondB .= " OR (scope = 'prodi' AND prodi_id = ?)";
+        $paramsB[] = $prodiId;
+    }
+    $scopeCondB .= ")";
+
+    $stmtB = $db->prepare("SELECT id, kode_bidang, nama_bidang, COALESCE(versi_skema, 'legacy') AS versi_skema, scope FROM bidang_standar WHERE is_active = 1 AND {$scopeCondB} ORDER BY COALESCE(versi_skema, 'legacy') DESC, id ASC");
+    $stmtB->execute($paramsB);
+    $allBidangs = $stmtB->fetchAll(PDO::FETCH_ASSOC);
+
+    $bidangLegacy = [];
+    $bidang2026 = [];
+    foreach ($allBidangs as $b) {
+        if (($b['versi_skema'] ?? 'legacy') === '2026') {
+            $bidang2026[] = $b;
+        } else {
+            $bidangLegacy[] = $b;
+        }
+    }
+
+    $stmtS = $db->prepare("SELECT sb.id, sb.bidang_id, sb.kode_sub_bidang, sb.nama_sub_bidang, COALESCE(sb.versi_skema, 'legacy') AS versi_skema, b.nama_bidang FROM sub_bidang_standar sb JOIN bidang_standar b ON sb.bidang_id = b.id WHERE sb.is_active = 1 AND b.is_active = 1 ORDER BY sb.bidang_id ASC, sb.id ASC");
+    $stmtS->execute();
+    $allSubs = $stmtS->fetchAll(PDO::FETCH_ASSOC);
+    $subLegacy = [];
+    $sub2026 = [];
+    foreach ($allSubs as $s) {
+        if (($s['versi_skema'] ?? 'legacy') === '2026') {
+            $sub2026[] = $s;
+        } else {
+            $subLegacy[] = $s;
+        }
+    }
+
+    $butir2026 = array_values(get_all_butir_standar_map());
+
+    return [
+        'schema_mode' => $schemaMode,
+        'bidang_label' => $schemaMode === '2026' ? 'Standar' : ($schemaMode === 'legacy' ? 'Bidang' : 'Bidang / Standar'),
+        'sub_label' => $schemaMode === '2026' ? 'Kelompok Standar' : ($schemaMode === 'legacy' ? 'Sub-Standar' : 'Kelompok / Sub-Standar'),
+        'bidang_legacy' => $bidangLegacy,
+        'bidang_2026' => $bidang2026,
+        'sub_legacy' => $subLegacy,
+        'sub_2026' => $sub2026,
+        'butir_2026' => $butir2026,
+        'bidang_combined' => $schemaMode === '2026' ? $bidang2026 : ($schemaMode === 'legacy' ? $bidangLegacy : array_merge($bidang2026, $bidangLegacy)),
+    ];
+}
+
+/**
+ * Bangun klausa SQL filter adaptif Bidang/Standar, Kelompok/Sub-Bidang, dan Butir Standar
+ */
+function build_adaptive_standard_filter_sql(string $docAlias = 'd', int $bidangId = 0, int $subBidangId = 0, int $butirId = 0, bool $useNamedParams = false, string $paramPrefix = 'af'): array {
+    $clauses = [];
+    $params = [];
+    $addParam = static function (string $key, int $val) use (&$params, $useNamedParams): string {
+        if ($useNamedParams) {
+            $ph = ':' . $key;
+            $params[$ph] = $val;
+            return $ph;
+        }
+        $params[] = $val;
+        return '?';
+    };
+
+    if ($bidangId > 0) {
+        $p1 = $addParam("{$paramPrefix}_b1", $bidangId);
+        $p2 = $addParam("{$paramPrefix}_b2", $bidangId);
+        $p3 = $addParam("{$paramPrefix}_b3", $bidangId);
+        $clauses[] = "(
+            {$docAlias}.bidang_id = {$p1}
+            OR EXISTS (
+                SELECT 1 FROM ppepp_document_sub_bidang ds
+                JOIN sub_bidang_standar sb ON sb.id = ds.sub_bidang_id
+                WHERE ds.document_id = {$docAlias}.id AND sb.bidang_id = {$p2}
+            )
+            OR EXISTS (
+                SELECT 1 FROM ppepp_document_butir db
+                JOIN standar_butir_items bt ON bt.id = db.butir_id
+                WHERE db.document_id = {$docAlias}.id AND bt.bidang_id = {$p3}
+            )
+        )";
+    }
+    if ($subBidangId > 0) {
+        $p1 = $addParam("{$paramPrefix}_s1", $subBidangId);
+        $p2 = $addParam("{$paramPrefix}_s2", $subBidangId);
+        $p3 = $addParam("{$paramPrefix}_s3", $subBidangId);
+        $clauses[] = "(
+            {$docAlias}.sub_bidang_id = {$p1}
+            OR EXISTS (
+                SELECT 1 FROM ppepp_document_sub_bidang ds
+                WHERE ds.document_id = {$docAlias}.id AND ds.sub_bidang_id = {$p2}
+            )
+            OR EXISTS (
+                SELECT 1 FROM ppepp_document_butir db
+                JOIN standar_butir_items bt ON bt.id = db.butir_id
+                WHERE db.document_id = {$docAlias}.id AND bt.sub_bidang_id = {$p3}
+            )
+        )";
+    }
+    if ($butirId > 0) {
+        $p1 = $addParam("{$paramPrefix}_bt1", $butirId);
+        $clauses[] = "EXISTS (
+            SELECT 1 FROM ppepp_document_butir db
+            WHERE db.document_id = {$docAlias}.id AND db.butir_id = {$p1}
+        )";
+    }
+    return ['clauses' => $clauses, 'params' => $params];
+}
+
+/**
+ * Ambil peta versi_skema ('2026'|'legacy') per bidang_id (di-cache per request)
+ */
+function get_bidang_versi_map(): array {
+    static $cache = null;
+    if ($cache !== null) return $cache;
+    $cache = [];
+    try {
+        if (class_exists('Database')) {
+            $db = Database::getInstance()->getConnection();
+            $rows = $db->query("SELECT id, COALESCE(versi_skema, 'legacy') AS versi_skema FROM bidang_standar")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $r) {
+                $cache[(int)$r['id']] = ($r['versi_skema'] === '2026') ? '2026' : 'legacy';
+            }
+        }
+    } catch (\Throwable $e) {
+        // Fallback aman
+    }
+    return $cache;
+}
+
+/**
+ * Render opsi <select> filter Bidang/Standar yang sadar periode (<2026/2027 vs 2026/2027+)
+ */
+function render_bidang_filter_options(array $bidangList, $selectedId = '', ?string $tahunFilter = '', string $allLabel = ''): string {
+    $ta = trim((string)$tahunFilter);
+    $mode = ($ta !== '' && strcasecmp($ta, 'Semua') !== 0)
+        ? (is_new_standar_period($ta) ? '2026' : 'legacy')
+        : 'all';
+
+    $label2026 = 'Semua Standar (2026+)';
+    $labelLegacy = 'Semua Bidang';
+    $labelBoth = $allLabel !== '' ? $allLabel : 'Semua Bidang / Standar';
+    $activeLabel = $mode === '2026' ? $label2026 : ($mode === 'legacy' ? $labelLegacy : $labelBoth);
+
+    $versiMap = get_bidang_versi_map();
+    $opt2026 = [];
+    $optLegacy = [];
+    foreach ($bidangList as $b) {
+        $bId = (int)($b['id'] ?? 0);
+        if ($bId <= 0) continue;
+        $versi = $b['versi_skema'] ?? ($versiMap[$bId] ?? 'legacy');
+        if ($versi === '2026') {
+            $opt2026[] = $b;
+        } else {
+            $optLegacy[] = $b;
+        }
+    }
+
+    $selStr = (string)$selectedId;
+    $html = '<option value="" data-all-label-both="' . htmlspecialchars($labelBoth) . '" data-all-label-2026="' . htmlspecialchars($label2026) . '" data-all-label-legacy="' . htmlspecialchars($labelLegacy) . '">' . htmlspecialchars($activeLabel) . '</option>';
+
+    $renderOpts = static function (array $items, string $versi) use ($selStr): string {
+        $out = '';
+        foreach ($items as $b) {
+            $bId = (string)$b['id'];
+            $sel = ($selStr !== '' && $selStr === $bId) ? ' selected' : '';
+            $name = htmlspecialchars($b['nama_bidang'] ?? '');
+            $out .= '<option value="' . htmlspecialchars($bId) . '" data-versi="' . $versi . '"' . $sel . '>' . $name . '</option>';
+        }
+        return $out;
+    };
+
+    if (!empty($opt2026)) {
+        $hiddenAttr = ($mode === 'legacy') ? ' hidden disabled' : '';
+        $html .= '<optgroup label="Skema 2026/2027+ (Standar Utama)" data-versi-group="2026"' . $hiddenAttr . '>';
+        $html .= $renderOpts($opt2026, '2026');
+        $html .= '</optgroup>';
+    }
+    if (!empty($optLegacy)) {
+        $hiddenAttr = ($mode === '2026') ? ' hidden disabled' : '';
+        $html .= '<optgroup label="Skema &lt; 2026/2027 (Bidang Lama)" data-versi-group="legacy"' . $hiddenAttr . '>';
+        $html .= $renderOpts($optLegacy, 'legacy');
+        $html .= '</optgroup>';
+    }
+    return $html;
 }
 
 /**
@@ -667,6 +1246,62 @@ function sync_file_sub_bidang(PDO $pdo, int $fileId, array $subBidangIds): void 
 }
 
 /**
+ * Turunkan sub_bidang_ids & bidang_ids induk dari sekumpulan butir_ids (Skema 2026+)
+ */
+function derive_standards_from_butir_ids(PDO $pdo, array $butirIds): array {
+    $butirIds = array_values(array_unique(array_filter(array_map('intval', $butirIds))));
+    if (empty($butirIds)) {
+        return ['butir_ids' => [], 'sub_bidang_ids' => [], 'bidang_ids' => []];
+    }
+    $ph = implode(',', array_fill(0, count($butirIds), '?'));
+    $stmt = $pdo->prepare("SELECT DISTINCT bidang_id, sub_bidang_id FROM standar_butir_items WHERE id IN ({$ph})");
+    $stmt->execute($butirIds);
+    $subs = [];
+    $bidangs = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        if (!empty($r['sub_bidang_id'])) $subs[] = (int)$r['sub_bidang_id'];
+        if (!empty($r['bidang_id'])) $bidangs[] = (int)$r['bidang_id'];
+    }
+    return [
+        'butir_ids' => $butirIds,
+        'sub_bidang_ids' => array_values(array_unique($subs)),
+        'bidang_ids' => array_values(array_unique($bidangs)),
+    ];
+}
+
+/**
+ * Sinkronisasi butir & sub_bidang secara bersamaan untuk satu berkas (ppepp_document_files)
+ */
+function sync_file_standards_dual(PDO $pdo, int $fileId, array $subIds, array $butirIds): void {
+    $butirIds = array_values(array_unique(array_filter(array_map('intval', $butirIds))));
+    if (!empty($butirIds)) {
+        $derived = sync_file_butir($pdo, $fileId, $butirIds);
+        $mergedSubs = array_values(array_unique(array_merge($subIds, $derived['sub_bidang_ids'])));
+        sync_file_sub_bidang($pdo, $fileId, $mergedSubs);
+    } else {
+        $pdo->prepare("UPDATE ppepp_document_files SET butir_ids = NULL WHERE id = ?")->execute([$fileId]);
+        $pdo->prepare("DELETE FROM ppepp_document_file_butir WHERE document_file_id = ?")->execute([$fileId]);
+        sync_file_sub_bidang($pdo, $fileId, $subIds);
+    }
+}
+
+/**
+ * Sinkronisasi butir & sub_bidang secara bersamaan untuk dokumen induk (ppepp_documents)
+ */
+function sync_document_standards_dual(PDO $pdo, int $documentId, array $subIds, array $butirIds): void {
+    $butirIds = array_values(array_unique(array_filter(array_map('intval', $butirIds))));
+    if (!empty($butirIds)) {
+        $derived = sync_document_butir($pdo, $documentId, $butirIds);
+        $mergedSubs = array_values(array_unique(array_merge($subIds, $derived['sub_bidang_ids'])));
+        sync_document_sub_bidang($pdo, $documentId, $mergedSubs);
+    } else {
+        $pdo->prepare("UPDATE ppepp_documents SET butir_ids = NULL WHERE id = ?")->execute([$documentId]);
+        $pdo->prepare("DELETE FROM ppepp_document_butir WHERE document_id = ?")->execute([$documentId]);
+        sync_document_sub_bidang($pdo, $documentId, $subIds);
+    }
+}
+
+/**
  * Sinkronisasi seluruh sub bidang untuk dokumen induk ppepp_documents
  */
 function sync_document_sub_bidang(PDO $pdo, int $documentId, array $subBidangIds): void {
@@ -681,111 +1316,237 @@ function sync_document_sub_bidang(PDO $pdo, int $documentId, array $subBidangIds
 }
 
 /**
- * Render HTML picker pemilih standar mutu untuk file / link (tanpa kode, responsif, terfilter per bidang)
+ * Render HTML picker pemilih standar mutu untuk file / link
+ * Mendukung skema 'legacy' (< 2026/2027: Sub-Bidang) maupun '2026' (>= 2026/2027: Kelompok & Nomor/Pernyataan Standar)
  */
-function render_sub_standar_picker_html(string $inputName, array $selectedIds = [], string $uniqueKey = '', array $bidangList = [], array $subBidangList = [], ?int $currentBidangId = null): string {
+function render_sub_standar_picker_html(
+    string $inputName,
+    array $selectedIds = [],
+    string $uniqueKey = '',
+    array $bidangList = [],
+    array $subBidangList = [],
+    ?int $currentBidangId = null,
+    string $schemaMode = 'legacy',
+    array $butirList = []
+): string {
     if (empty($uniqueKey)) $uniqueKey = 'picker_' . bin2hex(random_bytes(4));
     $selectedIds = array_values(array_filter(array_map('intval', $selectedIds)));
+    $schemaMode = ($schemaMode === '2026') ? '2026' : 'legacy';
+    $effectiveInputName = $inputName;
+    if ($schemaMode === '2026') {
+        $effectiveInputName = str_replace(['sub_bidang_ids', 'sub_bidang'], ['butir_ids', 'butir'], $inputName);
+    }
 
-    if (empty($bidangList) || empty($subBidangList)) {
-        $allSubs = get_all_sub_bidang_map();
-        if (!empty($allSubs)) {
-            $subBidangList = array_values($allSubs);
-            $bidangSeen = [];
-            foreach ($subBidangList as $sb) {
-                if (!isset($bidangSeen[$sb['bidang_id']])) {
-                    $bidangSeen[$sb['bidang_id']] = [
-                        'id' => $sb['bidang_id'],
-                        'kode_bidang' => $sb['kode_bidang'] ?? '',
-                        'nama_bidang' => $sb['nama_bidang'] ?? ''
+    $hasBidang = !empty($currentBidangId) && (int)$currentBidangId > 0;
+    $badgesHtml = '';
+    $optionsHtml = '';
+    $groupTabsHtml = '';
+
+    if ($schemaMode === '2026') {
+        if (empty($butirList)) {
+            $butirList = array_values(get_all_butir_standar_map());
+        }
+        $filteredButirs = $hasBidang
+            ? array_values(array_filter($butirList, fn($bt) => (int)$bt['bidang_id'] === (int)$currentBidangId))
+            : [];
+        $validButirIds = array_map(fn($bt) => (int)$bt['id'], $filteredButirs);
+        $selectedIds = array_values(array_intersect($selectedIds, $validButirIds));
+
+        $butirMap = [];
+        foreach ($filteredButirs as $bt) {
+            $butirMap[(int)$bt['id']] = $bt;
+        }
+
+        foreach ($selectedIds as $btId) {
+            if (!isset($butirMap[$btId])) continue;
+            $lbl = format_butir_standar_labels($butirMap[$btId]);
+            $badgeTitle = htmlspecialchars($lbl['tooltip']);
+            $badgeLabel = htmlspecialchars($lbl['compact']);
+            $badgesHtml .= '
+                <span class="badge rounded-pill px-2.5 py-1.5 d-inline-flex align-items-center gap-1.5 border shadow-2xs me-1 mb-1 text-wrap text-start lh-sm" 
+                      style="background: #EEF2FF; color: #3730A3; border-color: #C7D2FE !important; font-size: 0.78rem; font-weight: 600; max-width: 100%; word-break: break-word;" 
+                      id="badge_' . $uniqueKey . '_' . $btId . '" title="' . $badgeTitle . '">
+                    <i class="fas fa-list-check opacity-75 flex-shrink-0" style="font-size: 0.7rem; color:#4F46E5 !important;"></i>
+                    <span>' . $badgeLabel . '</span>
+                    <i class="fas fa-xmark cursor-pointer text-muted hover-danger ms-1 flex-shrink-0" 
+                       onclick="removeSubStandarTag(\'' . $uniqueKey . '\', ' . $btId . ')" title="Hapus butir standar ini"></i>
+                </span>
+            ';
+        }
+
+        if (!$hasBidang) {
+            $optionsHtml = '
+                <div class="px-3 py-3 text-center text-muted small fst-italic no-bidang-notice">
+                    <i class="fas fa-arrow-left text-primary me-1"></i> Silakan pilih Standar Utama pada formulir dokumen terlebih dahulu
+                </div>
+            ';
+        } elseif (empty($filteredButirs)) {
+            $optionsHtml = '
+                <div class="px-3 py-3 text-center text-muted small fst-italic">
+                    Belum ada butir pernyataan standar untuk Standar Utama ini.
+                </div>
+            ';
+        } else {
+            // Kelompokkan butir menurut Kelompok Standar (sub_bidang_id)
+            $grouped = [];
+            foreach ($filteredButirs as $bt) {
+                $sId = (int)$bt['sub_bidang_id'];
+                if (!isset($grouped[$sId])) {
+                    $grouped[$sId] = [
+                        'name' => $bt['nama_sub_bidang'] ?? 'Kelompok Standar',
+                        'items' => []
                     ];
                 }
+                $grouped[$sId]['items'][] = $bt;
             }
-            $bidangList = array_values($bidangSeen);
-        }
-    }
 
-    // Filter per bidang jika bidang dipilih
-    if (!empty($currentBidangId)) {
-        $cBidangId = (int)$currentBidangId;
-        $bidangList = array_values(array_filter($bidangList, fn($b) => (int)$b['id'] === $cBidangId));
-        $subBidangList = array_values(array_filter($subBidangList, fn($s) => (int)$s['bidang_id'] === $cBidangId));
-        $validSubIds = array_map(fn($s) => (int)$s['id'], $subBidangList);
-        $selectedIds = array_values(array_intersect($selectedIds, $validSubIds));
-    }
+            if (count($grouped) > 1) {
+                $groupTabsHtml = '<div class="d-flex flex-wrap gap-1 px-1 pb-2 mb-1.5 border-bottom sub-group-pills" id="group_pills_' . $uniqueKey . '">';
+                $groupTabsHtml .= '<button type="button" class="btn btn-xs btn-primary rounded-pill px-2 py-0.5 active" style="font-size:0.69rem;" onclick="filterSubStandarGroup(\'' . $uniqueKey . '\', \'all\', this)">Semua (' . count($filteredButirs) . ')</button>';
+                foreach ($grouped as $gSubId => $gInfo) {
+                    $groupTabsHtml .= '<button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0.5" style="font-size:0.69rem;" onclick="filterSubStandarGroup(\'' . $uniqueKey . '\', \'' . $gSubId . '\', this)">' . htmlspecialchars($gInfo['name']) . ' (' . count($gInfo['items']) . ')</button>';
+                }
+                $groupTabsHtml .= '</div>';
+            }
 
-    $subMap = [];
-    foreach ($subBidangList as $sb) {
-        $subMap[(int)$sb['id']] = $sb;
-    }
-
-    // Build badges HTML: langsung nama standar
-    $badgesHtml = '';
-    foreach ($selectedIds as $sId) {
-        if (!isset($subMap[$sId])) continue;
-        $sb = $subMap[$sId];
-        $name = htmlspecialchars($sb['nama_sub_bidang']);
-        $badgesHtml .= '
-            <span class="badge rounded-pill px-2.5 py-1.5 d-inline-flex align-items-center gap-1.5 border shadow-2xs me-1 mb-1 text-wrap text-start lh-sm" 
-                  style="background: #EFF6FF; color: #1D4ED8; border-color: #BFDBFE !important; font-size: 0.78rem; font-weight: 600; max-width: 100%; word-break: break-word;" 
-                  id="badge_' . $uniqueKey . '_' . $sId . '" title="' . $name . '">
-                <i class="fas fa-bookmark text-primary opacity-75 flex-shrink-0" style="font-size: 0.7rem;"></i>
-                <span>' . $name . '</span>
-                <i class="fas fa-xmark cursor-pointer text-muted hover-danger ms-1 flex-shrink-0" 
-                   onclick="removeSubStandarTag(\'' . $uniqueKey . '\', ' . $sId . ')" title="Hapus standar ini"></i>
-            </span>
-        ';
-    }
-
-    // Build dropdown list
-    $optionsHtml = '';
-    if (empty($currentBidangId) && empty($bidangList)) {
-        $optionsHtml = '
-            <div class="px-3 py-3 text-center text-muted small fst-italic no-bidang-notice">
-                <i class="fas fa-arrow-left text-primary me-1"></i> Silakan pilih Bidang pada formulir dokumen terlebih dahulu
-            </div>
-        ';
-    } else {
-        foreach ($bidangList as $b) {
-            $bId = (int)$b['id'];
-            $subsInBidang = array_filter($subBidangList, fn($s) => (int)$s['bidang_id'] === $bId);
-            if (!empty($subsInBidang)) {
+            foreach ($grouped as $gSubId => $gInfo) {
                 $optionsHtml .= '
-                    <div class="px-2.5 py-1.5 mt-1.5 mb-1 fw-bold text-dark-blue rounded bg-light border-bottom d-flex align-items-center justify-content-between" style="font-size: 0.76rem; letter-spacing: 0.2px;">
-                        <span class="text-truncate"><i class="fas fa-layer-group text-primary me-1"></i> ' . htmlspecialchars($b['nama_bidang']) . '</span>
-                        <span class="badge bg-secondary bg-opacity-25 text-dark rounded-pill" style="font-size: 0.68rem;">' . count($subsInBidang) . '</span>
+                    <div class="px-2.5 py-1.5 mt-1.5 mb-1 fw-bold text-dark-blue rounded bg-light border-bottom d-flex align-items-center justify-content-between sub-group-header" data-group-id="' . $gSubId . '" style="font-size: 0.76rem; letter-spacing: 0.2px;">
+                        <span class="text-truncate"><i class="fas fa-folder-open text-primary me-1"></i> ' . htmlspecialchars($gInfo['name']) . '</span>
+                        <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill" style="font-size: 0.68rem;">' . count($gInfo['items']) . ' Butir</span>
                     </div>
                 ';
-                foreach ($subsInBidang as $sb) {
-                    $sbId = (int)$sb['id'];
-                    $isChecked = in_array($sbId, $selectedIds, true) ? 'checked' : '';
-                    $searchStr = strtolower($sb['nama_sub_bidang'] . ' ' . $b['nama_bidang']);
+                $lastTopik = '';
+                foreach ($gInfo['items'] as $bt) {
+                    $btId = (int)$bt['id'];
+                    $lbl = format_butir_standar_labels($bt);
+                    $isChecked = in_array($btId, $selectedIds, true) ? 'checked' : '';
+                    if ($lbl['topik'] !== '' && strcasecmp($lbl['topik'], $gInfo['name']) !== 0 && $lbl['topik'] !== $lastTopik) {
+                        $optionsHtml .= '<div class="px-2.5 pt-1.5 pb-0.5 text-uppercase fw-bold text-primary sub-topic-header" data-group-id="' . $gSubId . '" style="font-size:0.66rem; letter-spacing:0.4px;"><i class="fas fa-caret-right me-1"></i>' . htmlspecialchars($lbl['topik']) . '</div>';
+                        $lastTopik = $lbl['topik'];
+                    }
+                    $searchStr = strtolower($lbl['root_name'] . ' ' . $lbl['sub_name'] . ' ' . $lbl['topik'] . ' ' . $lbl['nomor'] . ' ' . $lbl['pernyataan'] . ' ' . ($bt['indikator'] ?? ''));
+                    $shortBadgeText = htmlspecialchars($lbl['compact'], ENT_QUOTES);
+                    $tooltipAttr = htmlspecialchars($lbl['tooltip'], ENT_QUOTES);
                     $optionsHtml .= '
-                        <label class="dropdown-item d-flex align-items-start gap-2 py-2 px-2.5 rounded cursor-pointer sub-option-item" 
-                               style="font-size: 0.8rem; white-space: normal;" 
+                        <label class="dropdown-item d-flex align-items-start gap-2 py-2 px-2.5 rounded cursor-pointer sub-option-item border-bottom border-light" 
+                               style="font-size: 0.78rem; white-space: normal;" 
+                               data-group-id="' . $gSubId . '"
                                data-search-text="' . htmlspecialchars($searchStr) . '">
-                            <input type="checkbox" class="form-check-input flex-shrink-0 mt-0.5 sub-check-input" 
-                                   name="' . htmlspecialchars($inputName) . '" value="' . $sbId . '" ' . $isChecked . ' 
-                                   onchange="handleSubStandarCheckChange(\'' . $uniqueKey . '\', this, ' . $sbId . ', \'\', \'' . htmlspecialchars($sb['nama_sub_bidang'], ENT_QUOTES) . '\')">
-                            <span class="lh-sm text-dark">' . htmlspecialchars($sb['nama_sub_bidang']) . '</span>
+                            <input type="checkbox" class="form-check-input flex-shrink-0 mt-1 sub-check-input" 
+                                   name="' . htmlspecialchars($effectiveInputName) . '" value="' . $btId . '" ' . $isChecked . ' 
+                                   onchange="handleSubStandarCheckChange(\'' . $uniqueKey . '\', this, ' . $btId . ', \'' . htmlspecialchars($lbl['nomor'], ENT_QUOTES) . '\', \'' . $shortBadgeText . '\', \'' . $tooltipAttr . '\')">
+                            <div class="lh-sm w-100">
+                                <div class="d-flex align-items-center gap-1.5 mb-0.5">
+                                    <span class="badge bg-indigo text-white px-1.5 py-0.5" style="background:#4F46E5; font-size:0.68rem;">No. ' . htmlspecialchars($lbl['nomor']) . '</span>
+                                    <span class="text-muted fw-semibold" style="font-size:0.69rem;">' . htmlspecialchars($lbl['sub_name']) . '</span>
+                                </div>
+                                <div class="text-dark" style="font-size:0.76rem;">' . htmlspecialchars($lbl['pernyataan']) . '</div>
+                            </div>
                         </label>
                     ';
                 }
-            } else {
-                $optionsHtml .= '
-                    <div class="px-3 py-3 text-center text-muted small fst-italic">
-                        Belum ada standar mutu yang terdaftar untuk bidang ini.
-                    </div>
-                ';
+            }
+        }
+    } else {
+        if (empty($bidangList) || empty($subBidangList)) {
+            $allSubs = get_all_sub_bidang_map();
+            if (!empty($allSubs)) {
+                $subBidangList = array_values(array_filter($allSubs, fn($sb) => ($sb['versi_skema'] ?? 'legacy') === 'legacy'));
+                $bidangSeen = [];
+                foreach ($subBidangList as $sb) {
+                    if (!isset($bidangSeen[$sb['bidang_id']])) {
+                        $bidangSeen[$sb['bidang_id']] = [
+                            'id' => $sb['bidang_id'],
+                            'kode_bidang' => $sb['kode_bidang'] ?? '',
+                            'nama_bidang' => $sb['nama_bidang'] ?? ''
+                        ];
+                    }
+                }
+                $bidangList = array_values($bidangSeen);
+            }
+        }
+
+        if ($hasBidang) {
+            $cBidangId = (int)$currentBidangId;
+            $bidangList = array_values(array_filter($bidangList, fn($b) => (int)$b['id'] === $cBidangId));
+            $subBidangList = array_values(array_filter($subBidangList, fn($s) => (int)$s['bidang_id'] === $cBidangId));
+            $validSubIds = array_map(fn($s) => (int)$s['id'], $subBidangList);
+            $selectedIds = array_values(array_intersect($selectedIds, $validSubIds));
+        }
+
+        $subMap = [];
+        foreach ($subBidangList as $sb) {
+            $subMap[(int)$sb['id']] = $sb;
+        }
+
+        foreach ($selectedIds as $sId) {
+            if (!isset($subMap[$sId])) continue;
+            $sb = $subMap[$sId];
+            $name = htmlspecialchars($sb['nama_sub_bidang']);
+            $badgesHtml .= '
+                <span class="badge rounded-pill px-2.5 py-1.5 d-inline-flex align-items-center gap-1.5 border shadow-2xs me-1 mb-1 text-wrap text-start lh-sm" 
+                      style="background: #EFF6FF; color: #1D4ED8; border-color: #BFDBFE !important; font-size: 0.78rem; font-weight: 600; max-width: 100%; word-break: break-word;" 
+                      id="badge_' . $uniqueKey . '_' . $sId . '" title="' . $name . '">
+                    <i class="fas fa-bookmark text-primary opacity-75 flex-shrink-0" style="font-size: 0.7rem;"></i>
+                    <span>' . $name . '</span>
+                    <i class="fas fa-xmark cursor-pointer text-muted hover-danger ms-1 flex-shrink-0" 
+                       onclick="removeSubStandarTag(\'' . $uniqueKey . '\', ' . $sId . ')" title="Hapus standar ini"></i>
+                </span>
+            ';
+        }
+
+        if (!$hasBidang || empty($bidangList)) {
+            $optionsHtml = '
+                <div class="px-3 py-3 text-center text-muted small fst-italic no-bidang-notice">
+                    <i class="fas fa-arrow-left text-primary me-1"></i> Silakan pilih Bidang pada formulir dokumen terlebih dahulu
+                </div>
+            ';
+        } else {
+            foreach ($bidangList as $b) {
+                $bId = (int)$b['id'];
+                $subsInBidang = array_filter($subBidangList, fn($s) => (int)$s['bidang_id'] === $bId);
+                if (!empty($subsInBidang)) {
+                    $optionsHtml .= '
+                        <div class="px-2.5 py-1.5 mt-1.5 mb-1 fw-bold text-dark-blue rounded bg-light border-bottom d-flex align-items-center justify-content-between" style="font-size: 0.76rem; letter-spacing: 0.2px;">
+                            <span class="text-truncate"><i class="fas fa-layer-group text-primary me-1"></i> ' . htmlspecialchars($b['nama_bidang']) . '</span>
+                            <span class="badge bg-secondary bg-opacity-25 text-dark rounded-pill" style="font-size: 0.68rem;">' . count($subsInBidang) . '</span>
+                        </div>
+                    ';
+                    foreach ($subsInBidang as $sb) {
+                        $sbId = (int)$sb['id'];
+                        $isChecked = in_array($sbId, $selectedIds, true) ? 'checked' : '';
+                        $searchStr = strtolower($sb['nama_sub_bidang'] . ' ' . $b['nama_bidang']);
+                        $optionsHtml .= '
+                            <label class="dropdown-item d-flex align-items-start gap-2 py-2 px-2.5 rounded cursor-pointer sub-option-item" 
+                                   style="font-size: 0.8rem; white-space: normal;" 
+                                   data-search-text="' . htmlspecialchars($searchStr) . '">
+                                <input type="checkbox" class="form-check-input flex-shrink-0 mt-0.5 sub-check-input" 
+                                       name="' . htmlspecialchars($effectiveInputName) . '" value="' . $sbId . '" ' . $isChecked . ' 
+                                       onchange="handleSubStandarCheckChange(\'' . $uniqueKey . '\', this, ' . $sbId . ', \'\', \'' . htmlspecialchars($sb['nama_sub_bidang'], ENT_QUOTES) . '\')">
+                                <span class="lh-sm text-dark">' . htmlspecialchars($sb['nama_sub_bidang']) . '</span>
+                            </label>
+                        ';
+                    }
+                } else {
+                    $optionsHtml .= '
+                        <div class="px-3 py-3 text-center text-muted small fst-italic">
+                            Belum ada standar mutu yang terdaftar untuk bidang ini.
+                        </div>
+                    ';
+                }
             }
         }
     }
 
+    $emptyTargetNoun = ($schemaMode === '2026') ? 'Standar Utama' : 'Bidang';
+    $pickerTitle = ($schemaMode === '2026') ? 'Nomor & Pernyataan Standar Berkas Ini:' : 'Standar Mutu Berkas Ini:';
+    $searchPlaceholder = ($schemaMode === '2026') ? 'Cari nomor, topik, atau pernyataan standar...' : 'Cari nama standar...';
+
     $noSubPlaceholder = '<span class="text-muted fst-italic no-sub-placeholder" style="font-size: 0.78rem;">Belum ada standar dipilih (Bisa pilih 1 atau lebih)</span>';
-    $hasBidang = !empty($currentBidangId) && (int)$currentBidangId > 0;
     $buttonLabel = $hasBidang
-        ? '<i class="fas fa-plus-circle text-primary me-1.5"></i> Pilih / Tambah Standar...'
-        : '<i class="fas fa-lock text-secondary me-1.5"></i> Silakan pilih Bidang pada dokumen terlebih dahulu';
+        ? '<i class="fas fa-plus-circle text-primary me-1.5"></i> Pilih / Tambah ' . ($schemaMode === '2026' ? 'Nomor & Pernyataan Standar...' : 'Standar...')
+        : '<i class="fas fa-lock text-secondary me-1.5"></i> Silakan pilih ' . $emptyTargetNoun . ' pada dokumen terlebih dahulu';
 
     $toggleAttrs = $hasBidang
         ? 'data-bs-toggle="dropdown" data-bs-auto-close="outside" style="font-size: 0.82rem; border-style: dashed; border-width: 1.5px; cursor: pointer; background-color: #ffffff;"'
@@ -796,11 +1557,12 @@ function render_sub_standar_picker_html(string $inputName, array $selectedIds = 
              id="picker_wrap_' . $uniqueKey . '" 
              data-picker-key="' . $uniqueKey . '" 
              data-input-name="' . htmlspecialchars($inputName) . '" 
+             data-schema-mode="' . $schemaMode . '"
              data-current-bidang="' . (!empty($currentBidangId) ? (int)$currentBidangId : '') . '">
             <div class="d-flex align-items-center justify-content-between mb-2">
-                <label class="form-label fw-bold text-dark mb-0 d-flex align-items-center gap-1.5" style="font-size: 0.82rem;">
+                <label class="form-label fw-bold text-dark mb-0 d-flex align-items-center gap-1.5 picker-title-label" style="font-size: 0.82rem;">
                     <i class="fas fa-tags text-primary"></i>
-                    <span>Standar Mutu Berkas Ini: <span class="text-danger">*</span></span>
+                    <span>' . $pickerTitle . ' <span class="text-danger">*</span></span>
                 </label>
                 <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2.5 py-1 rounded-pill" style="font-size: 0.72rem;">Bisa > 1 Standar</span>
             </div>
@@ -821,13 +1583,14 @@ function render_sub_standar_picker_html(string $inputName, array $selectedIds = 
                     </span>
                     <i class="fas fa-chevron-down text-muted ms-1" style="font-size: 0.75rem;"></i>
                 </button>
-                <div class="dropdown-menu p-2.5 shadow-lg border rounded-3 w-100" style="max-height: 300px; overflow-y: auto; font-size: 0.8rem; z-index: 1060;">
+                <div class="dropdown-menu p-2.5 shadow-lg border rounded-3 w-100" style="max-height: 360px; overflow-y: auto; font-size: 0.8rem; z-index: 1060;">
                     <div class="px-1 pb-2 mb-1.5 border-bottom">
                         <div class="input-group input-group-sm">
                             <span class="input-group-text bg-light text-muted px-2.5"><i class="fas fa-search"></i></span>
-                            <input type="text" class="form-control py-1 px-2.5" placeholder="Cari nama standar..." onkeyup="filterSubStandarList(\'' . $uniqueKey . '\', this.value)">
+                            <input type="text" class="form-control py-1 px-2.5 picker-search-input" placeholder="' . $searchPlaceholder . '" onkeyup="filterSubStandarList(\'' . $uniqueKey . '\', this.value)">
                         </div>
                     </div>
+                    <div class="sub-group-pills-wrap" id="group_pills_wrap_' . $uniqueKey . '">' . $groupTabsHtml . '</div>
                     <div class="sub-standar-options-list" id="options_list_' . $uniqueKey . '">
                         ' . $optionsHtml . '
                     </div>
@@ -1370,7 +2133,8 @@ if (!function_exists('build_legacy_file_entry')) {
             'file_size' => $doc['file_size'] ?? '',
             'file_extension' => $ext,
             'narasi' => '',
-            'sub_bidang_ids' => !empty($doc['sub_bidang_id']) ? [$doc['sub_bidang_id']] : []
+            'sub_bidang_ids' => !empty($doc['sub_bidang_id']) ? [$doc['sub_bidang_id']] : [],
+            'butir_ids' => !empty($doc['butir_ids']) ? $doc['butir_ids'] : []
         ];
     }
 }

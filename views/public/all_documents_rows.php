@@ -144,7 +144,7 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                                     data-doc-title="<?= htmlspecialchars($fItem['file_name']) ?>"
                                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                     data-doc-narasi="<?= htmlspecialchars($fItem['narasi'] ?? '') ?>"
-                                                    data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($fItem['sub_bidang_ids'] ?? null)) ?>"
+                                                    data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($fItem, $doc, true)) ?>"
                                                     data-public-limit="<?= $fLimit ?>"
                                                     data-can-download="<?= $fCanDl ?>"
                                                     data-file-type="<?= htmlspecialchars($itemMeta['type']) ?>"
@@ -156,7 +156,7 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                                     </span>
                                                     <span class="badge rounded-pill flex-shrink-0" style="<?= $itemMeta['badge_style'] ?: 'background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1;' ?> font-size: 0.65rem; font-weight: 700;"><?= htmlspecialchars($itemMeta['tag']) ?></span>
                                                 </div>
-                                                <?= render_sub_standar_badges($fItem['sub_bidang_ids'] ?? null) ?>
+                                                <?= render_item_standar_badges($fItem, $doc, false) ?>
                                                 <?php if (!empty($fItem['narasi'])): ?>
                                                     <div class="small text-muted bg-light p-1.5 rounded border border-light-subtle" style="font-size: 0.72rem; line-height: 1.45; white-space: pre-line; word-break: break-word;">
                                                         <i class="fas fa-quote-left text-primary opacity-50 me-1"></i><?= htmlspecialchars($fItem['narasi']) ?>
@@ -185,7 +185,7 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                     data-doc-title="<?= htmlspecialchars($singleFile['file_name']) ?>"
                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                     data-doc-narasi="<?= htmlspecialchars($singleFile['narasi'] ?? '') ?>"
-                                    data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($singleFile['sub_bidang_ids'] ?? null)) ?>"
+                                    data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($singleFile, $doc, true)) ?>"
                                     data-public-limit="<?= $sLimit ?>"
                                     data-can-download="<?= $sCanDl ?>"
                                     data-file-type="<?= htmlspecialchars($singleMeta['type']) ?>"
@@ -238,7 +238,7 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                                     data-doc-title="<?= htmlspecialchars($doc['nama_dokumen']) . ' (Tautan #' . ($lIdx + 1) . ')' ?>"
                                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                     data-doc-narasi="<?= htmlspecialchars($gNarasi) ?>"
-                                                    data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($linkObj['sub_bidang_ids'] ?? null)) ?>"
+                                                    data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($linkObj, $doc, true)) ?>"
                                                     data-can-access="<?= $canAccessLink ? 1 : 0 ?>"
                                                     data-can-download="<?= $gCanDl ?>">
                                                 <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
@@ -252,7 +252,7 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                                         <span class="badge bg-secondary bg-opacity-10 text-secondary flex-shrink-0" style="font-size: 0.65rem;"><i class="fas fa-lock me-0.5"></i> Terbatas</span>
                                                     <?php endif; ?>
                                                 </div>
-                                                <?= render_sub_standar_badges($linkObj['sub_bidang_ids'] ?? null) ?>
+                                                <?= render_item_standar_badges($linkObj, $doc, false) ?>
                                                 <?php if (!empty($gNarasi)): ?>
                                                     <div class="small text-muted bg-light p-1.5 rounded border border-light-subtle" style="font-size: 0.72rem; line-height: 1.45; white-space: pre-line; word-break: break-word;">
                                                         <i class="fas fa-quote-left text-primary opacity-50 me-1"></i><?= htmlspecialchars($gNarasi) ?>
@@ -279,7 +279,7 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                     data-doc-title="<?= htmlspecialchars($doc['nama_dokumen']) ?>"
                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                     data-doc-narasi="<?= htmlspecialchars($singleLink['narasi'] ?? '') ?>"
-                                    data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($singleLink['sub_bidang_ids'] ?? null)) ?>"
+                                    data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($singleLink, $doc, true)) ?>"
                                     data-can-access="<?= $canAccessSingle ? 1 : 0 ?>"
                                     data-can-download="<?= $sLinkCanDl ?>"
                                     title="<?= htmlspecialchars($singleLink['narasi'] ?? '') ?>">
@@ -465,7 +465,7 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                                                 data-doc-title="<?= htmlspecialchars($pf['file_name']) ?>"
                                                                 data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                                 data-doc-narasi="<?= htmlspecialchars($pf['narasi'] ?? '') ?>"
-                                                                data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($pf['sub_bidang_ids'] ?? null)) ?>"
+                                                                data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($pf, $doc, true)) ?>"
                                                                 data-public-limit="<?= $pfLimModal ?>"
                                                                 data-can-download="<?= $pfCanDlModal ?>"
                                                                 data-file-type="<?= htmlspecialchars($pfMeta['type']) ?>"
@@ -509,7 +509,7 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                                                 data-doc-title="<?= htmlspecialchars($doc['nama_dokumen']) . ' (Tautan #' . ($plIdx + 1) . ')' ?>"
                                                                 data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                                 data-doc-narasi="<?= htmlspecialchars($pl['narasi'] ?? '') ?>"
-                                                                data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($pl['sub_bidang_ids'] ?? null)) ?>"
+                                                                data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($pl, $doc, true)) ?>"
                                                                 data-can-access="<?= $canAccessLink ? 1 : 0 ?>"
                                                                 data-can-download="<?= $plCanDl ?>">
                                                             <i class="fas fa-arrow-up-right-from-square me-1"></i> Buka Link

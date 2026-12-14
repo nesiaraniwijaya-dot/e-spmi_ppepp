@@ -205,15 +205,10 @@ $currentMeta = $siklusMetaList[$initialSiklus] ?? $siklusMetaList[''];
                         </select>
                     </div>
 
-                    <!-- Filter Bidang Standar -->
+                    <!-- Filter Bidang / Standar -->
                     <div class="col-12 col-sm-6 col-lg-3">
                         <select id="tableBidangFilter" class="form-select bg-light">
-                            <option value="">Semua Bidang</option>
-                            <?php foreach (($bidangList ?? []) as $b): ?>
-                                <option value="<?= $b['id'] ?>" <?= ((int)($bidang ?? 0) === (int)$b['id']) ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars($b['nama_bidang']) ?>
-                                </option>
-                            <?php endforeach; ?>
+                            <?= render_bidang_filter_options($bidangList ?? [], $bidang ?? '', $tahun ?? '', 'Semua Bidang / Standar') ?>
                         </select>
                     </div>
 
@@ -574,6 +569,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Initial sync column visibility & pagination
     syncPublicCycleColumnVisibility(currentPublicSiklus);
+    if (typeof window.syncStandarFilterByTahun === 'function' && bidangFilter) {
+        window.syncStandarFilterByTahun(tahunFilter ? tahunFilter.value : '', bidangFilter);
+    }
     renderPaginationUI(currentPage, totalPages);
 
     // Filter Prodi dropdown when Fakultas changes
@@ -612,7 +610,14 @@ document.addEventListener('DOMContentLoaded', function() {
     // Select Filters
     if (prodiFilter) prodiFilter.addEventListener('change', () => fetchTableData(1));
     if (bidangFilter) bidangFilter.addEventListener('change', () => fetchTableData(1));
-    if (tahunFilter) tahunFilter.addEventListener('change', () => fetchTableData(1));
+    if (tahunFilter) {
+        tahunFilter.addEventListener('change', function() {
+            if (typeof window.syncStandarFilterByTahun === 'function' && bidangFilter) {
+                window.syncStandarFilterByTahun(this.value, bidangFilter);
+            }
+            fetchTableData(1);
+        });
+    }
     if (perPageSelect) perPageSelect.addEventListener('change', () => fetchTableData(1));
 
     // Handle Browser Back / Forward navigation
@@ -649,6 +654,9 @@ document.addEventListener('DOMContentLoaded', function() {
         if (prodiFilter) prodiFilter.value = url.searchParams.get('prodi') || '';
         if (bidangFilter) bidangFilter.value = url.searchParams.get('bidang') || '';
         if (tahunFilter) tahunFilter.value = url.searchParams.get('tahun') || '';
+        if (typeof window.syncStandarFilterByTahun === 'function' && bidangFilter) {
+            window.syncStandarFilterByTahun(tahunFilter ? tahunFilter.value : '', bidangFilter);
+        }
         if (perPageSelect) perPageSelect.value = url.searchParams.get('per_page') || '50';
 
         const pageParam = parseInt(url.searchParams.get('page') || '1', 10);

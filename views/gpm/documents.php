@@ -281,17 +281,12 @@ if (!isset($siklusCounts) || !is_array($siklusCounts)) {
 
             <!-- Baris 2: Dropdown Filter & Reset -->
             <div class="row g-2.5 align-items-center">
-                <!-- Filter Bidang -->
+                <!-- Filter Bidang / Standar -->
                 <div class="col-lg-3 col-md-6">
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light border-end-0 text-muted"><i class="fas fa-bookmark"></i></span>
                         <select name="bidang_id" id="gpmBidangSelect" class="form-select border-start-0" onchange="onGpmFilterChange(true)">
-                            <option value="">Semua Bidang</option>
-                            <?php foreach ($bidangList as $b): ?>
-                                <option value="<?= $b['id'] ?>" <?= $bidangFilter == $b['id'] ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars($b['nama_bidang']) ?>
-                                </option>
-                            <?php endforeach; ?>
+                            <?= render_bidang_filter_options($bidangList ?? [], $bidangFilter ?? '', $tahunFilter ?? '', 'Semua Bidang / Standar') ?>
                         </select>
                     </div>
                 </div>
@@ -317,7 +312,7 @@ if (!isset($siklusCounts) || !is_array($siklusCounts)) {
                 <div class="col-lg-3 col-md-6">
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light border-end-0 text-muted"><i class="fas fa-calendar-alt"></i></span>
-                        <select name="tahun_akademik" id="gpmTahunSelect" class="form-select border-start-0" onchange="onGpmFilterChange(true)">
+                        <select name="tahun_akademik" id="gpmTahunSelect" class="form-select border-start-0" onchange="if (typeof window.syncStandarFilterByTahun === 'function') window.syncStandarFilterByTahun(this.value, document.getElementById('gpmBidangSelect')); onGpmFilterChange(true)">
                             <option value="">Semua Tahun Akademik</option>
                             <?php foreach (get_distinct_tahun_akademik() as $ta): ?>
                                 <option value="<?= htmlspecialchars($ta) ?>" <?= ($tahunFilter ?? '') === $ta ? 'selected' : '' ?>>
@@ -449,6 +444,9 @@ function resetGpmFilters() {
     if (stSel) stSel.value = '';
     const thSel = document.getElementById('gpmTahunSelect');
     if (thSel) thSel.value = '';
+    if (typeof window.syncStandarFilterByTahun === 'function' && bSel) {
+        window.syncStandarFilterByTahun('', bSel);
+    }
     const siklusInput = document.getElementById('gpmSiklusFilterInput');
     if (siklusInput) siklusInput.value = '';
 

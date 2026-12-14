@@ -234,14 +234,7 @@ $totalDocs = count($documents);
                                             <?= siklus_badge($pDoc['siklus']) ?>
                                         </td>
                                         <td class="py-3 px-3.5" style="border-end: 1px solid #F1F5F9;">
-                                            <div class="small fw-semibold text-secondary" style="line-height: 1.35;">
-                                                <?= htmlspecialchars($pDoc['nama_bidang'] ?? '-') ?>
-                                            </div>
-                                            <?php if (!empty($pDoc['nama_sub_bidang'])): ?>
-                                                <div class="text-muted small mt-0.5" style="font-size: 0.72rem;">
-                                                    <?= htmlspecialchars($pDoc['nama_sub_bidang']) ?>
-                                                </div>
-                                            <?php endif; ?>
+                                            <?= render_doc_bidang_and_standards_cell($pDoc) ?>
                                         </td>
                                         <td class="py-3 px-3" style="border-end: 1px solid #F1F5F9;">
                                             <div class="small fw-bold text-dark-blue d-flex align-items-center gap-1.5" style="font-size: 0.82rem;">
@@ -415,14 +408,7 @@ $totalDocs = count($documents);
                                             <?= siklus_badge($sDoc['siklus']) ?>
                                         </td>
                                         <td class="py-3 px-3.5" style="border-end: 1px solid #F1F5F9;">
-                                            <div class="small fw-semibold text-secondary" style="line-height: 1.35;">
-                                                <?= htmlspecialchars($sDoc['nama_bidang'] ?? '-') ?>
-                                            </div>
-                                            <?php if (!empty($sDoc['nama_sub_bidang'])): ?>
-                                                <div class="text-muted small mt-0.5" style="font-size: 0.72rem;">
-                                                    <?= htmlspecialchars($sDoc['nama_sub_bidang']) ?>
-                                                </div>
-                                            <?php endif; ?>
+                                            <?= render_doc_bidang_and_standards_cell($sDoc) ?>
                                         </td>
                                         <td class="py-3 px-3" style="border-end: 1px solid #F1F5F9;">
                                             <?= render_review_status_badge($sDoc['status_review'], $sDoc['tahap_review'] ?? null) ?>
@@ -569,14 +555,7 @@ $totalDocs = count($documents);
                                             <?= siklus_badge($doc['siklus']) ?>
                                         </td>
                                         <td class="py-3 px-3.5" style="border-end: 1px solid #F1F5F9;">
-                                            <div class="small fw-semibold text-secondary" style="line-height: 1.35;">
-                                                <?= htmlspecialchars($doc['nama_bidang'] ?? '-') ?>
-                                            </div>
-                                            <?php if (!empty($doc['nama_sub_bidang'])): ?>
-                                                <div class="text-muted small mt-0.5" style="font-size: 0.72rem;">
-                                                    <?= htmlspecialchars($doc['nama_sub_bidang']) ?>
-                                                </div>
-                                            <?php endif; ?>
+                                            <?= render_doc_bidang_and_standards_cell($doc) ?>
                                         </td>
                                         <td class="py-3 px-3 text-center" style="border-end: 1px solid #F1F5F9;">
                                             <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-2xs"

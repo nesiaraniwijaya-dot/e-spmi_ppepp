@@ -564,15 +564,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                 </td>
                                 <td class="text-nowrap" style="white-space: nowrap; width: 165px;"><?= siklus_badge($rd['siklus']) ?></td>
                                 <td>
-                                    <div class="small fw-semibold text-dark"><?= htmlspecialchars($rd['nama_bidang'] ?: 'Umum / Lainnya') ?></div>
-                                    <?php if (!empty($rd['nama_sub_bidang'])): ?>
-                                        <div class="text-muted small d-flex align-items-center gap-1 mt-0.5" style="font-size: 0.7rem;">
-                                            <i class="fas fa-turn-up fa-rotate-90 text-primary opacity-60"></i>
-                                            <span class="badge bg-light text-secondary border text-truncate" style="max-width: 200px;" title="<?= htmlspecialchars($rd['nama_sub_bidang']) ?>">
-                                                <?= htmlspecialchars($rd['nama_sub_bidang']) ?>
-                                            </span>
-                                        </div>
-                                    <?php endif; ?>
+                                    <?= render_doc_bidang_and_standards_cell($rd) ?>
                                 </td>
                                 <td>
                                     <?php

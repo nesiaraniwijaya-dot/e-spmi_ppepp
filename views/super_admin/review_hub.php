@@ -230,19 +230,16 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                             </select>
                         </div>
 
-                        <!-- Filter Bidang -->
+                        <!-- Filter Bidang / Standar -->
                         <div class="col-lg-2 col-md-4 col-sm-6">
                             <select class="form-select form-select-sm filter-hub-select" id="bidangFilter" onchange="filterHubTable()">
-                                <option value="">Semua Bidang</option>
-                                <?php foreach ($bidangList as $b): ?>
-                                    <option value="<?= $b['id'] ?>"><?= htmlspecialchars($b['nama_bidang']) ?><?= (($b['scope'] ?? '') === 'fakultas' && !empty($b['kode_fakultas'])) ? ' (' . htmlspecialchars($b['kode_fakultas']) . ')' : '' ?></option>
-                                <?php endforeach; ?>
+                                <?= render_bidang_filter_options($bidangList ?? [], $bidangId ?? '', $tahunAkademik ?? '', 'Semua Bidang / Standar') ?>
                             </select>
                         </div>
 
                         <!-- Filter Tahun Akademik -->
                         <div class="col-lg-3 col-md-4 col-sm-6">
-                            <select class="form-select form-select-sm filter-hub-select" id="tahunFilter" onchange="filterHubTable()">
+                            <select class="form-select form-select-sm filter-hub-select" id="tahunFilter" onchange="if (typeof window.syncStandarFilterByTahun === 'function') window.syncStandarFilterByTahun(this.value, document.getElementById('bidangFilter')); filterHubTable()">
                                 <option value="">Semua Tahun Akademik</option>
                                 <?php foreach (get_distinct_tahun_akademik() as $ta): ?>
                                     <option value="<?= htmlspecialchars($ta) ?>">Tahun Akademik <?= htmlspecialchars($ta) ?></option>
@@ -948,6 +945,9 @@ function resetHubFilters() {
     document.getElementById('siklusFilter').value = '';
     document.getElementById('bidangFilter').value = '';
     if (document.getElementById('tahunFilter')) document.getElementById('tahunFilter').value = '';
+    if (typeof window.syncStandarFilterByTahun === 'function') {
+        window.syncStandarFilterByTahun('', document.getElementById('bidangFilter'));
+    }
 
     // Show all prodi options
     document.querySelectorAll('#prodiFilter option').forEach(opt => opt.style.display = '');

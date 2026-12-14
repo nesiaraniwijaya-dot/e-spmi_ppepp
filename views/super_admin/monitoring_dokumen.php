@@ -256,6 +256,12 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                             <i class="fas fa-layer-group me-1"></i><?= htmlspecialchars($act['nama_bidang']) ?>
                                         </span>
                                     <?php endif; ?>
+                                    <?php
+                                        $actButirs = $act['butir_ids'] ?? null;
+                                        if (!empty($actButirs)) {
+                                            echo '<div class="mt-1">' . render_butir_standar_badges($actButirs, null, false) . '</div>';
+                                        }
+                                    ?>
                                 </td>
 
                                 <!-- Siklus PPEPP -->
@@ -309,7 +315,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                                data-doc-title="<?= htmlspecialchars($actSingleTitle, ENT_QUOTES) ?>"
                                                data-doc-ta="<?= htmlspecialchars($act['tahun_akademik'] ?? '', ENT_QUOTES) ?>"
                                                data-doc-narasi="<?= htmlspecialchars($actSingle['narasi'] ?? '', ENT_QUOTES) ?>"
-                                               data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($actSingle['sub_bidang_ids'] ?? null), ENT_QUOTES) ?>"
+                                               data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($actSingle, $act, true), ENT_QUOTES) ?>"
                                                data-can-access="1"
                                                data-can-download="1"
                                                title="<?= htmlspecialchars($actSingle['narasi'] ?: 'Pratinjau Tautan Google Drive / Cloud') ?>">
@@ -335,7 +341,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                                                     data-doc-title="<?= htmlspecialchars($docName . ' (Tautan #' . ($lIdx + 1) . ')', ENT_QUOTES) ?>"
                                                                     data-doc-ta="<?= htmlspecialchars($act['tahun_akademik'] ?? '', ENT_QUOTES) ?>"
                                                                     data-doc-narasi="<?= htmlspecialchars($lItem['narasi'] ?? '', ENT_QUOTES) ?>"
-                                                                    data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($lItem['sub_bidang_ids'] ?? null), ENT_QUOTES) ?>"
+                                                                    data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($lItem, $act, true), ENT_QUOTES) ?>"
                                                                     data-can-access="1"
                                                                     data-can-download="1">
                                                                 <div class="d-flex align-items-center">
@@ -347,7 +353,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                                                         <?= htmlspecialchars($lItem['narasi']) ?>
                                                                     </div>
                                                                 <?php endif; ?>
-                                                                <?= render_sub_standar_badges($lItem['sub_bidang_ids'] ?? null) ?>
+                                                                <?= render_item_standar_badges($lItem, $act, false) ?>
                                                             </button>
                                                         </li>
                                                     <?php endforeach; ?>

@@ -293,11 +293,9 @@ foreach ($draftDocs as $d) {
                                     </div>
                                 </td>
 
-                                <!-- Bidang Standar -->
+                                <!-- Bidang & Standar -->
                                 <td class="align-top py-3">
-                                    <span class="badge bg-light text-dark border fw-medium" style="font-size: 0.74rem;">
-                                        <?= htmlspecialchars($doc['nama_bidang'] ?? 'Standar Mutu') ?>
-                                    </span>
+                                    <?= render_doc_bidang_and_standards_cell($doc) ?>
                                 </td>
 
                                 <!-- Kelengkapan Berkas -->

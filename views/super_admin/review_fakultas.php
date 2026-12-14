@@ -122,9 +122,9 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                 </div>
             </div>
 
-            <!-- Baris 2: Filter Status Review, Tahun Akademik, dan Info Total -->
+            <!-- Baris 2: Filter Status Review, Bidang/Standar, Tahun Akademik, dan Info Total -->
             <div class="row g-2.5 align-items-center">
-                <div class="col-md-5 col-sm-6">
+                <div class="col-md-3 col-sm-6">
                     <select id="reviewStatusFilter" class="form-select bg-light" onchange="filterReviewTable()">
                         <option value="">-- Semua Status Review --</option>
                         <option value="belum_direview">⏳ Belum Direview</option>
@@ -134,14 +134,19 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                     </select>
                 </div>
                 <div class="col-md-4 col-sm-6">
-                    <select id="reviewTahunFilter" class="form-select bg-light" onchange="filterReviewTable()">
+                    <select id="reviewBidangFilter" class="form-select bg-light" onchange="filterReviewTable()">
+                        <?= render_bidang_filter_options($bidangList ?? [], '', $currentTahun ?? '', 'Semua Bidang / Standar') ?>
+                    </select>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <select id="reviewTahunFilter" class="form-select bg-light" onchange="if (typeof window.syncStandarFilterByTahun === 'function') window.syncStandarFilterByTahun(this.value, document.getElementById('reviewBidangFilter')); filterReviewTable()">
                         <option value="">Semua Tahun Akademik</option>
                         <?php foreach (get_distinct_tahun_akademik() as $ta): ?>
                             <option value="<?= htmlspecialchars($ta) ?>">Tahun Akademik <?= htmlspecialchars($ta) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-3 col-sm-12 text-md-end ms-auto">
+                <div class="col-md-2 col-sm-6 text-md-end ms-auto">
                     <span class="text-muted small" id="docCountLabel">Total <?= count($documents) ?> Dokumen</span>
                 </div>
             </div>
@@ -361,6 +366,7 @@ function fetchReviewFakultasData(page) {
     currentReviewPage = page || 1;
     const searchVal = document.getElementById('reviewSearchInput').value.trim();
     const statusVal = document.getElementById('reviewStatusFilter').value;
+    const bidangVal = document.getElementById('reviewBidangFilter') ? document.getElementById('reviewBidangFilter').value : '';
     const tahunVal = document.getElementById('reviewTahunFilter') ? document.getElementById('reviewTahunFilter').value.trim() : '';
 
     const tbody = document.querySelector('#reviewDocTable tbody');
@@ -374,6 +380,7 @@ function fetchReviewFakultasData(page) {
         per_page: currentReviewPerPage,
         siklus: currentReviewSiklus,
         status_review: statusVal,
+        bidang_id: bidangVal,
         tahun_akademik: tahunVal,
         search: searchVal,
         q: searchVal

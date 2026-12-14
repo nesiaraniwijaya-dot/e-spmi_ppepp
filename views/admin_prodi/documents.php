@@ -199,10 +199,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
             <div class="row g-2.5 align-items-center">
                 <div class="col-md-6 col-sm-6">
                     <select id="tableBidangFilter" class="form-select bg-light">
-                        <option value="">Semua Bidang</option>
-                        <?php foreach ($bidangList as $b): ?>
-                            <option value="<?= $b['id'] ?>"><?= htmlspecialchars($b['nama_bidang']) ?></option>
-                        <?php endforeach; ?>
+                        <?= render_bidang_filter_options($bidangList ?? [], $currentBidang ?? '', $currentTahun ?? '', 'Semua Bidang / Standar') ?>
                     </select>
                 </div>
                 <div class="col-md-6 col-sm-6">
@@ -513,7 +510,15 @@ document.addEventListener('DOMContentLoaded', function() {
     if (bFilter) bFilter.addEventListener('change', onProdiFilterChange);
 
     const tFilter = document.getElementById('tableTahunFilter');
-    if (tFilter) tFilter.addEventListener('change', onProdiFilterChange);
+    if (typeof window.syncStandarFilterByTahun === 'function' && bFilter && tFilter) {
+        window.syncStandarFilterByTahun(tFilter.value, bFilter);
+    }
+    if (tFilter) tFilter.addEventListener('change', function() {
+        if (typeof window.syncStandarFilterByTahun === 'function' && bFilter) {
+            window.syncStandarFilterByTahun(this.value, bFilter);
+        }
+        onProdiFilterChange();
+    });
 
     // Modal Catatan Perbaikan
     const prodiNoteModal = document.getElementById('prodiViewNoteModal');

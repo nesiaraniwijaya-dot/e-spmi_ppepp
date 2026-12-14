@@ -21,6 +21,48 @@ if ($isEdit && !empty($docFiles) && !empty($savedLinks)) {
 $isLimited = $isEdit ? (!empty($doc['public_page_limit']) && (int)$doc['public_page_limit'] > 0) : true;
 $pageLimitVal = $isLimited ? (int)($doc['public_page_limit'] ?? 1) : 1;
 
+$bidangLegacyList = array_values(array_filter($bidangList ?? [], fn($b) => ($b['versi_skema'] ?? 'legacy') !== '2026'));
+$bidang2026List   = array_values(array_filter($bidangList ?? [], fn($b) => ($b['versi_skema'] ?? 'legacy') === '2026'));
+$subLegacyList    = array_values(array_filter($subBidangList ?? [], fn($s) => ($s['versi_skema'] ?? 'legacy') !== '2026'));
+$sub2026List      = array_values(array_filter($subBidangList ?? [], fn($s) => ($s['versi_skema'] ?? 'legacy') === '2026'));
+$butirList        = $butirList ?? array_values(get_all_butir_standar_map());
+
+$isPeriod2026 = is_new_standar_period($currentTahun, $currentTanggal);
+$docButirIds = !empty($doc['butir_ids']) ? (is_array($doc['butir_ids']) ? $doc['butir_ids'] : (json_decode((string)$doc['butir_ids'], true) ?: [])) : [];
+$docButirIds = array_values(array_filter(array_map('intval', $docButirIds)));
+$has2026ButirOnDoc = !empty($docButirIds);
+if (!$has2026ButirOnDoc) {
+    foreach ($docFiles as $df) {
+        $fbts = !empty($df['butir_ids']) ? (is_array($df['butir_ids']) ? $df['butir_ids'] : (json_decode((string)$df['butir_ids'], true) ?: [])) : [];
+        if (!empty($fbts)) { $has2026ButirOnDoc = true; break; }
+    }
+}
+if (!$has2026ButirOnDoc) {
+    foreach ($savedLinks as $sl) {
+        if (!empty($sl['butir_ids'])) { $has2026ButirOnDoc = true; break; }
+    }
+}
+$selectedBidangIs2026 = false;
+if (!empty($doc['bidang_id'])) {
+    foreach ($bidang2026List as $b26) {
+        if ((int)$b26['id'] === (int)$doc['bidang_id']) { $selectedBidangIs2026 = true; break; }
+    }
+}
+$isLegacyIn2026Fallback = $isEdit && $isPeriod2026 && !$has2026ButirOnDoc && !$selectedBidangIs2026 && !empty($doc['bidang_id']);
+if (!$isEdit) {
+    $singleSchemaMode = $isPeriod2026 ? '2026' : 'legacy';
+} elseif ($has2026ButirOnDoc || $selectedBidangIs2026) {
+    $singleSchemaMode = '2026';
+} else {
+    $singleSchemaMode = 'legacy';
+}
+$legacyFallbackBidangObj = null;
+if ($isLegacyIn2026Fallback) {
+    foreach ($bidangLegacyList as $bl) {
+        if ((int)$bl['id'] === (int)$doc['bidang_id']) { $legacyFallbackBidangObj = $bl; break; }
+    }
+}
+
 require_once ROOT_PATH . '/views/layouts/admin_header.php';
 
 $siklusDefinitions = [
@@ -92,7 +134,7 @@ $siklusDefinitions = [
         <!-- MODE EDIT DOKUMEN TUNGGAL (ADMIN PRODI)    -->
         <!-- ========================================== -->
         <div class="card border-0 shadow-sm rounded-4 p-4 p-md-5 bg-white" style="border: 1px solid #E2E8F0 !important;">
-            <form action="<?= base_url('prodi/dokumen/save') ?>" method="POST" id="documentUploadForm" novalidate>
+            <form action="<?= base_url('prodi/dokumen/save') ?>" method="POST" id="documentUploadForm" data-schema-mode="<?= $singleSchemaMode ?>" novalidate>
                 <input type="hidden" name="id" value="<?= $doc['id'] ?>">
                 
                 <?php if (in_array($doc['status_review'] ?? '', ['perlu_perbaikan', 'revisi_gpm', 'revisi_lpm', 'sudah_diperbaiki'])):
@@ -264,20 +306,51 @@ $siklusDefinitions = [
                             </div>
                         </div>
 
-                        <!-- Bidang Dropdown (WAJIB DIISI) -->
+                        <!-- Bidang / Standar Utama Dropdown (WAJIB DIISI, Adaptif Sesuai Tahun Akademik) -->
                         <div class="mb-2">
-                            <label for="bidang_id" class="form-label fw-semibold small text-secondary">
-                                Bidang <span class="text-danger">*</span>
-                            </label>
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1.5">
+                                <label for="bidang_id" id="singleBidangLabel" class="form-label fw-semibold small text-secondary mb-0">
+                                    <?= ($singleSchemaMode === '2026') ? 'Standar Utama' : 'Bidang' ?> <span class="text-danger">*</span>
+                                </label>
+                                <span id="singleSchemaBadge" class="badge rounded-pill px-2.5 py-1 fw-semibold" style="<?= ($singleSchemaMode === '2026') ? 'background:#EEF2FF; color:#3730A3; border:1px solid #C7D2FE;' : 'background:#F1F5F9; color:#334155; border:1px solid #CBD5E1;' ?> font-size:0.71rem;">
+                                    <?= ($singleSchemaMode === '2026') ? '<i class="fas fa-sparkles me-1"></i> Skema 2026/2027+: Standar &rarr; Kelompok &rarr; Pernyataan' : '<i class="fas fa-layer-group me-1"></i> Skema &lt; 2026/2027: Berbasis Bidang' ?>
+                                </span>
+                            </div>
+                            <?php if ($isLegacyIn2026Fallback): ?>
+                                <div class="alert alert-info border border-info-subtle rounded-3 p-2.5 mb-2 small d-flex align-items-start gap-2" style="font-size:0.78rem;">
+                                    <i class="fas fa-circle-info text-primary mt-0.5"></i>
+                                    <div>Dokumen uji TA 2026/2027 ini masih memakai Bidang skema lama (<strong><?= htmlspecialchars($legacyFallbackBidangObj['nama_bidang'] ?? 'Bidang Lama') ?></strong>). Anda dapat langsung memilih <strong>Standar Utama 2026/2027+</strong> di bawah ini untuk memigrasikannya, atau biarkan apa adanya bila belum diubah.</div>
+                                </div>
+                            <?php endif; ?>
                             <select class="form-select" id="bidang_id" name="bidang_id" required onchange="handleSingleBidangChange(this.value)">
-                                <option value="">-- Pilih Bidang --</option>
-                                <?php foreach ($bidangList as $b): ?>
-                                    <option value="<?= $b['id'] ?>" <?= (($doc['bidang_id'] ?? '') == $b['id']) ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars($b['nama_bidang']) ?> <?= !empty($b['kode_bidang']) ? '('.htmlspecialchars($b['kode_bidang']).')' : '' ?>
-                                    </option>
-                                <?php endforeach; ?>
+                                <?php if ($singleSchemaMode === '2026' || $isLegacyIn2026Fallback): ?>
+                                    <option value="">-- Pilih Standar Utama --</option>
+                                    <?php foreach ($bidang2026List as $b): ?>
+                                        <option value="<?= $b['id'] ?>" data-versi="2026" <?= (($doc['bidang_id'] ?? '') == $b['id']) ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($b['nama_bidang']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                    <?php if ($isLegacyIn2026Fallback && $legacyFallbackBidangObj): ?>
+                                        <optgroup label="Bidang Skema Lama (Terpasang Saat Ini)">
+                                            <option value="<?= $legacyFallbackBidangObj['id'] ?>" data-versi="legacy" selected>
+                                                <?= htmlspecialchars($legacyFallbackBidangObj['nama_bidang']) ?> (Skema Lama)
+                                            </option>
+                                        </optgroup>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <option value="">-- Pilih Bidang --</option>
+                                    <?php foreach ($bidangLegacyList as $b): ?>
+                                        <option value="<?= $b['id'] ?>" data-versi="legacy" <?= (($doc['bidang_id'] ?? '') == $b['id']) ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($b['nama_bidang']) ?> <?= !empty($b['kode_bidang']) ? '('.htmlspecialchars($b['kode_bidang']).')' : '' ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
                             </select>
-                            <div class="form-text small" style="font-size: 0.72rem;">Standar mutu berkas &amp; tautan di samping akan otomatis disesuaikan dengan Bidang yang dipilih.</div>
+                            <div class="form-text small" id="singleBidangHint" style="font-size: 0.72rem;">
+                                <?= ($singleSchemaMode === '2026')
+                                    ? 'Kelompok &amp; Nomor/Pernyataan Standar pada setiap berkas atau tautan di bawah akan otomatis mengikuti Standar Utama yang dipilih.'
+                                    : 'Standar mutu berkas &amp; tautan di bawah akan otomatis disesuaikan dengan Bidang yang dipilih.' ?>
+                            </div>
                         </div>
                     </div>
 
@@ -371,6 +444,11 @@ $siklusDefinitions = [
                                                     ? (is_array($f['sub_bidang_ids']) ? $f['sub_bidang_ids'] : json_decode($f['sub_bidang_ids'], true)) 
                                                     : (!empty($doc['sub_bidang_id']) ? [(int)$doc['sub_bidang_id']] : []);
                                                 if (!is_array($fSubIds)) $fSubIds = [];
+                                                $fButirIds = !empty($f['butir_ids'])
+                                                    ? (is_array($f['butir_ids']) ? $f['butir_ids'] : json_decode($f['butir_ids'], true))
+                                                    : $docButirIds;
+                                                if (!is_array($fButirIds)) $fButirIds = [];
+                                                $fPickerSelected = ($singleSchemaMode === '2026') ? $fButirIds : $fSubIds;
                                                 $fSize = !empty($f['file_size']) ? (is_numeric($f['file_size']) ? number_format($f['file_size']/1024, 1).' KB' : $f['file_size']) : 'Berkas';
                                                 $fExt = strtolower($f['file_extension'] ?? pathinfo($f['file_name'] ?? '', PATHINFO_EXTENSION));
                                                 $fMeta = get_portal_file_meta($f['file_path'] ?? '', $fExt, $f['file_category'] ?? '');
@@ -422,7 +500,7 @@ $siklusDefinitions = [
                                                         </div>
 
                                                         <!-- Standar Mutu Picker Per-File -->
-                                                        <?= render_sub_standar_picker_html("existing_file_sub_bidang[{$f['id']}][]", $fSubIds, "ex_file_{$f['id']}", $bidangList, $subBidangList, $doc['bidang_id'] ?? null) ?>
+                                                        <?= render_sub_standar_picker_html("existing_file_sub_bidang[{$f['id']}][]", $fPickerSelected, "ex_file_{$f['id']}", $bidangList, $subBidangList, $doc['bidang_id'] ?? null, $singleSchemaMode, $butirList) ?>
 
                                                         <!-- Per-File Access Settings (2-Card Pill System) -->
                                                         <div class="row g-2.5 mt-2.5">
@@ -523,6 +601,7 @@ $siklusDefinitions = [
                                     $savedLinks = parse_external_links($doc['external_link'] ?? '');
                                     if (empty($savedLinks)):
                                         $initSubIds = !empty($doc['sub_bidang_id']) ? [(int)$doc['sub_bidang_id']] : [];
+                                        $initPickerSelected = ($singleSchemaMode === '2026') ? $docButirIds : $initSubIds;
                                     ?>
                                         <div class="gdrive-link-row card p-3.5 bg-white border rounded-4 shadow-2xs">
                                             <div class="d-flex align-items-center justify-content-between pb-2.5 border-bottom">
@@ -556,7 +635,7 @@ $siklusDefinitions = [
                                                 <textarea class="form-control py-2" name="external_link_narasi[]" rows="1" placeholder="Keterangan / Narasi tautan dokumen ini (opsional)..."></textarea>
                                             </div>
                                             <!-- Standar Mutu Picker Per-Link -->
-                                            <?= render_sub_standar_picker_html("external_link_sub_bidang[0][]", $initSubIds, "init_link_0", $bidangList, $subBidangList, $doc['bidang_id'] ?? null) ?>
+                                            <?= render_sub_standar_picker_html("external_link_sub_bidang[0][]", $initPickerSelected, "init_link_0", $bidangList, $subBidangList, $doc['bidang_id'] ?? null, $singleSchemaMode, $butirList) ?>
                                             
                                             <!-- Per-Link Access Settings -->
                                             <div class="row g-2.5 mt-2.5">
@@ -592,6 +671,8 @@ $siklusDefinitions = [
                                             ? (is_array($l['sub_bidang_ids']) ? $l['sub_bidang_ids'] : json_decode($l['sub_bidang_ids'], true)) 
                                             : (!empty($doc['sub_bidang_id']) ? [(int)$doc['sub_bidang_id']] : []);
                                         if (!is_array($lSubIds)) $lSubIds = [];
+                                        $lButirIds = !empty($l['butir_ids']) ? (is_array($l['butir_ids']) ? $l['butir_ids'] : (json_decode((string)$l['butir_ids'], true) ?: [])) : $docButirIds;
+                                        $lPickerSelected = ($singleSchemaMode === '2026') ? $lButirIds : $lSubIds;
                                         $lLimited = isset($l['is_page_limited']) ? (int)$l['is_page_limited'] === 1 : true;
                                         $lLimitVal = isset($l['public_page_limit']) && (int)$l['public_page_limit'] > 0 ? (int)$l['public_page_limit'] : 1;
                                         $lCanDownload = !empty($l['can_download_public']) && (int)$l['can_download_public'] === 1;
@@ -628,7 +709,7 @@ $siklusDefinitions = [
                                                 <textarea class="form-control py-2" name="external_link_narasi[]" rows="1" placeholder="Keterangan / Narasi tautan dokumen ini (opsional)..."><?= htmlspecialchars($l['narasi'] ?? '') ?></textarea>
                                             </div>
                                             <!-- Standar Mutu Picker Per-Link -->
-                                            <?= render_sub_standar_picker_html("external_link_sub_bidang[{$lIdx}][]", $lSubIds, "ex_link_{$lIdx}", $bidangList, $subBidangList, $doc['bidang_id'] ?? null) ?>
+                                            <?= render_sub_standar_picker_html("external_link_sub_bidang[{$lIdx}][]", $lPickerSelected, "ex_link_{$lIdx}", $bidangList, $subBidangList, $doc['bidang_id'] ?? null, $singleSchemaMode, $butirList) ?>
 
                                             <!-- Per-Link Access Settings -->
                                             <div class="row g-2.5 mt-2.5">
@@ -801,8 +882,13 @@ $siklusDefinitions = [
 <!-- ========================================== -->
 <script>
 const SIKLUS_DEFS = <?= json_encode($siklusDefinitions, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?> || {};
-const BIDANGS_DATA = <?= json_encode($bidangList ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?> || [];
-const SUB_BIDANGS_DATA = <?= json_encode($subBidangList ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?> || [];
+const ALL_BIDANGS_DATA = <?= json_encode($bidangList ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?> || [];
+const BIDANGS_DATA = <?= json_encode($bidangLegacyList ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?> || [];
+const STANDAR_2026_DATA = <?= json_encode($bidang2026List ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?> || [];
+const SUB_BIDANGS_DATA = <?= json_encode($subLegacyList ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?> || [];
+const SUB_STANDAR_2026_DATA = <?= json_encode($sub2026List ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?> || [];
+const BUTIR_2026_DATA = <?= json_encode($butirList ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?> || [];
+const LEGACY_FALLBACK_BIDANG = <?= json_encode($legacyFallbackBidangObj ?? null, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 const PRODI_NAME = <?= json_encode($prodi['nama_prodi'] ?? 'Program Studi') ?>;
 const PRODI_JENJANG = <?= json_encode($prodi['jenjang'] ?? 'S1') ?>;
 const IS_EDIT_MODE = <?= $isEdit ? 'true' : 'false' ?>;
@@ -817,10 +903,41 @@ function getFilteredSubBidang(bidangId) {
 }
 
 // Single Edit Mode Helpers
+function updateSingleSchemaLabels(mode) {
+    const form = document.getElementById('documentUploadForm') || document.getElementById('editDocForm');
+    if (form) form.setAttribute('data-schema-mode', mode);
+    const lbl = document.getElementById('singleBidangLabel');
+    if (lbl) lbl.innerHTML = (mode === '2026' ? 'Standar Utama' : 'Bidang') + ' <span class="text-danger">*</span>';
+    const badge = document.getElementById('singleSchemaBadge');
+    if (badge) {
+        if (mode === '2026') {
+            badge.style.cssText = 'background:#EEF2FF; color:#3730A3; border:1px solid #C7D2FE; font-size:0.71rem;';
+            badge.innerHTML = '<i class="fas fa-sparkles me-1"></i> Skema 2026/2027+: Standar &rarr; Kelompok &rarr; Pernyataan';
+        } else {
+            badge.style.cssText = 'background:#F1F5F9; color:#334155; border:1px solid #CBD5E1; font-size:0.71rem;';
+            badge.innerHTML = '<i class="fas fa-layer-group me-1"></i> Skema &lt; 2026/2027: Berbasis Bidang';
+        }
+    }
+    const hint = document.getElementById('singleBidangHint');
+    if (hint) {
+        hint.textContent = mode === '2026'
+            ? 'Kelompok & Nomor/Pernyataan Standar pada setiap berkas atau tautan di bawah akan otomatis mengikuti Standar Utama yang dipilih.'
+            : 'Standar mutu berkas & tautan di bawah akan otomatis disesuaikan dengan Bidang yang dipilih.';
+    }
+}
+
 function handleSingleBidangChange(bidangId) {
+    const sel = document.getElementById('bidang_id');
+    const opt = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+    const optVersi = opt ? opt.getAttribute('data-versi') : null;
+    const form = document.getElementById('documentUploadForm') || document.getElementById('editDocForm');
+    const taVal = document.getElementById('tahun_akademik')?.value || '';
+    let mode = optVersi || (form ? form.getAttribute('data-schema-mode') : null) || (isNewStandarPeriodJS(taVal) ? '2026' : 'legacy');
+    if (!bidangId) mode = isNewStandarPeriodJS(taVal) ? '2026' : 'legacy';
+    updateSingleSchemaLabels(mode);
     const rightCol = document.getElementById('rightUploadCol');
     if (rightCol) {
-        updateSubStandarPickersInContainer(rightCol, bidangId);
+        updateSubStandarPickersInContainer(rightCol, bidangId, mode);
     }
 }
 
@@ -951,9 +1068,12 @@ function saveSingleStagedState() {
         const dlSw = document.getElementById(`new_dl_sw_${idx}`);
         
         const checkedSub = [];
-        document.querySelectorAll(`input[name="new_file_sub_bidang[${idx}][]"]:checked`).forEach(cb => {
-            checkedSub.push(parseInt(cb.value));
-        });
+        const fileItemWrap = document.getElementById(`new_file_item_${idx}`);
+        if (fileItemWrap) {
+            fileItemWrap.querySelectorAll('input.sub-check-input:checked').forEach(cb => {
+                checkedSub.push(parseInt(cb.value));
+            });
+        }
 
         if (nameEl) {
             f._custom_name = nameEl.value.trim();
@@ -1049,7 +1169,9 @@ function renderSingleStagedFiles(savedState = []) {
         const bgClass = vMeta.bg;
 
         const selectedSubs = st.sub_bidang_ids || [];
-        const pickerHtml = renderSubStandarPicker(`new_file_sub_bidang[${idx}][]`, selectedSubs, `new_file_${idx}`, curBidangId);
+        const singleFormEl = document.getElementById('documentUploadForm') || document.getElementById('editDocForm');
+        const singleMode = singleFormEl ? (singleFormEl.getAttribute('data-schema-mode') || 'legacy') : 'legacy';
+        const pickerHtml = renderSubStandarPicker(`new_file_sub_bidang[${idx}][]`, selectedSubs, `new_file_${idx}`, curBidangId, singleMode);
         const isLimited = (st.is_limited !== undefined) ? st.is_limited : true;
         const pageLimit = st.page_limit || 1;
         const canDownload = (st.can_download !== undefined) ? st.can_download : false;
@@ -1157,7 +1279,9 @@ function addSingleGdriveLinkRow() {
     const row = document.createElement('div');
     row.className = 'gdrive-link-row card p-3.5 bg-white border rounded-4 shadow-2xs';
     const curBidangId = document.getElementById('bidang_id')?.value || null;
-    const pickerHtml = renderSubStandarPicker(`external_link_sub_bidang[${count - 1}][]`, [], `new_link_${count}_${Math.random().toString(36).substring(2,6)}`, curBidangId);
+    const singleFormEl = document.getElementById('documentUploadForm') || document.getElementById('editDocForm');
+    const singleMode = singleFormEl ? (singleFormEl.getAttribute('data-schema-mode') || 'legacy') : 'legacy';
+    const pickerHtml = renderSubStandarPicker(`external_link_sub_bidang[${count - 1}][]`, [], `new_link_${count}_${Math.random().toString(36).substring(2,6)}`, curBidangId, singleMode);
 
     row.innerHTML = `
         <div class="d-flex align-items-center justify-content-between pb-2.5 border-bottom">
@@ -1614,17 +1738,38 @@ let cardCounter = 0;
 
 function createDocCardTemplate(idx, presetData = null) {
     const defaultTahunVal = <?= json_encode($defaultTahun) ?>;
-    const initCardLinkPicker = (typeof renderSubStandarPicker === 'function') 
-        ? renderSubStandarPicker(`docs[${idx}][external_link_sub_bidang][0][]`, [], `card_${idx}_link_0`, presetData ? presetData.bidang_id : null)
-        : '';
-    
-    let bidangOptions = '<option value="">-- Pilih Bidang --</option>';
-    if (Array.isArray(BIDANGS_DATA)) {
-        BIDANGS_DATA.forEach(b => {
-            const isSelBid = (presetData && presetData.bidang_id == b.id) ? 'selected' : '';
-            bidangOptions += `<option value="${b.id}" ${isSelBid}>${b.nama_bidang}</option>`;
-        });
+    const docTitleVal = presetData && presetData.judul_siklus ? presetData.judul_siklus : '';
+    const cycleIdVal = presetData && presetData.cycle_id ? presetData.cycle_id : '';
+    const todayStr = '<?= date('Y-m-d') ?>';
+    const docDateVal = presetData && presetData.tanggal_dokumen ? presetData.tanggal_dokumen : todayStr;
+    let tahunAkadVal = presetData && presetData.tahun_akademik ? presetData.tahun_akademik : '';
+    if (!tahunAkadVal && docDateVal) {
+        tahunAkadVal = (typeof window.calculateTahunAkademikFromDate === 'function') ? window.calculateTahunAkademikFromDate(docDateVal) : '';
     }
+    if (!tahunAkadVal) {
+        tahunAkadVal = defaultTahunVal;
+    }
+
+    let cardSchemaMode = isNewStandarPeriodJS(tahunAkadVal || docDateVal) ? '2026' : 'legacy';
+    let cardLegacyFallback = null;
+    if (presetData && presetData.bidang_id) {
+        const isPreset2026 = STANDAR_2026_DATA.some(b => String(b.id) === String(presetData.bidang_id));
+        const legacyMatch = BIDANGS_DATA.find(b => String(b.id) === String(presetData.bidang_id));
+        if (isPreset2026) {
+            cardSchemaMode = '2026';
+        } else if (legacyMatch && cardSchemaMode === '2026') {
+            cardLegacyFallback = legacyMatch;
+            cardSchemaMode = 'legacy';
+        } else if (legacyMatch) {
+            cardSchemaMode = 'legacy';
+        }
+    }
+
+    const initCardLinkPicker = (typeof renderSubStandarPicker === 'function')
+        ? renderSubStandarPicker(`docs[${idx}][external_link_sub_bidang][0][]`, [], `card_${idx}_link_0`, presetData ? presetData.bidang_id : null, cardSchemaMode)
+        : '';
+
+    const bidangOptions = buildBidangOrStandarOptionsHtml(cardSchemaMode, presetData ? presetData.bidang_id : '', cardLegacyFallback);
 
     let cycleCardsHtml = '';
     for (const [key, val] of Object.entries(SIKLUS_DEFS)) {
@@ -1641,21 +1786,10 @@ function createDocCardTemplate(idx, presetData = null) {
         `;
     }
 
-    const docTitleVal = presetData && presetData.judul_siklus ? presetData.judul_siklus : '';
-    const cycleIdVal = presetData && presetData.cycle_id ? presetData.cycle_id : '';
-    const todayStr = '<?= date('Y-m-d') ?>';
-    const docDateVal = presetData && presetData.tanggal_dokumen ? presetData.tanggal_dokumen : todayStr;
-    let tahunAkadVal = presetData && presetData.tahun_akademik ? presetData.tahun_akademik : '';
-    if (!tahunAkadVal && docDateVal) {
-        tahunAkadVal = (typeof window.calculateTahunAkademikFromDate === 'function') ? window.calculateTahunAkademikFromDate(docDateVal) : '';
-    }
-    if (!tahunAkadVal) {
-        tahunAkadVal = defaultTahunVal;
-    }
     const titlePreview = docTitleVal ? docTitleVal : '(Belum ada judul)';
 
     return `
-    <div class="card border-0 shadow-sm rounded-4 doc-batch-card" id="docCard_${idx}" data-card-idx="${idx}" style="border: 1px solid #E2E8F0 !important;">
+    <div class="card border-0 shadow-sm rounded-4 doc-batch-card" id="docCard_${idx}" data-card-idx="${idx}" data-schema-mode="${cardSchemaMode}" style="border: 1px solid #E2E8F0 !important;">
         <input type="hidden" name="docs[${idx}][cycle_id]" id="doc_cycle_id_${idx}" value="${cycleIdVal}">
         <!-- Card Header -->
         <div class="card-header bg-white border-bottom p-3.5 d-flex align-items-center justify-content-between rounded-top-4" style="cursor: pointer;" onclick="toggleCardCollapse(${idx}, event)">
@@ -1790,12 +1924,24 @@ function createDocCardTemplate(idx, presetData = null) {
                         </div>
                     </div>
 
-                    <!-- Bidang Dropdown (WAJIB) -->
+                    <!-- Bidang / Standar Utama Dropdown (WAJIB, Adaptif Sesuai Tanggal / Tahun Akademik) -->
                     <div class="mb-2">
-                        <label class="form-label fw-semibold small text-secondary">Bidang <span class="text-danger">*</span></label>
-                        <select class="form-select" name="docs[${idx}][bidang_id]" required onchange="handleBatchCardBidangChange(${idx}, this.value)">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1.5">
+                            <label class="form-label fw-semibold small text-secondary mb-0" id="card_bidang_label_${idx}">
+                                ${cardSchemaMode === '2026' ? 'Standar Utama' : 'Bidang'} <span class="text-danger">*</span>
+                            </label>
+                            <span id="card_schema_badge_${idx}" class="badge rounded-pill px-2.5 py-0.5 fw-semibold" style="${cardSchemaMode === '2026' ? 'background:#EEF2FF; color:#3730A3; border:1px solid #C7D2FE;' : 'background:#F1F5F9; color:#334155; border:1px solid #CBD5E1;'} font-size:0.7rem;">
+                                ${cardSchemaMode === '2026' ? '<i class="fas fa-sparkles me-1"></i> Skema 2026/2027+: Standar &rarr; Kelompok &rarr; Pernyataan' : '<i class="fas fa-layer-group me-1"></i> Skema &lt; 2026/2027: Berbasis Bidang'}
+                            </span>
+                        </div>
+                        <select class="form-select input-bidang-select" name="docs[${idx}][bidang_id]" id="card_bidang_select_${idx}" required onchange="handleBatchCardBidangChange(${idx}, this.value)">
                             ${bidangOptions}
                         </select>
+                        <div class="form-text small" id="card_bidang_hint_${idx}" style="font-size: 0.72rem;">
+                            ${cardSchemaMode === '2026'
+                                ? 'Kelompok &amp; Nomor/Pernyataan Standar pada berkas/tautan akan otomatis mengikuti Standar Utama.'
+                                : 'Standar mutu berkas &amp; tautan akan otomatis disesuaikan dengan Bidang yang dipilih.'}
+                        </div>
                     </div>
                 </div>
 
@@ -1848,10 +1994,40 @@ function selectBatchCycle(idx, cycleKey, elem) {
     }
 }
 
+function updateCardSchemaLabels(idx, mode) {
+    const card = document.getElementById(`docCard_${idx}`);
+    if (card) card.setAttribute('data-schema-mode', mode);
+    const lbl = document.getElementById(`card_bidang_label_${idx}`);
+    if (lbl) lbl.innerHTML = (mode === '2026' ? 'Standar Utama' : 'Bidang') + ' <span class="text-danger">*</span>';
+    const badge = document.getElementById(`card_schema_badge_${idx}`);
+    if (badge) {
+        if (mode === '2026') {
+            badge.style.cssText = 'background:#EEF2FF; color:#3730A3; border:1px solid #C7D2FE; font-size:0.7rem;';
+            badge.innerHTML = '<i class="fas fa-sparkles me-1"></i> Skema 2026/2027+: Standar &rarr; Kelompok &rarr; Pernyataan';
+        } else {
+            badge.style.cssText = 'background:#F1F5F9; color:#334155; border:1px solid #CBD5E1; font-size:0.7rem;';
+            badge.innerHTML = '<i class="fas fa-layer-group me-1"></i> Skema &lt; 2026/2027: Berbasis Bidang';
+        }
+    }
+    const hint = document.getElementById(`card_bidang_hint_${idx}`);
+    if (hint) {
+        hint.textContent = mode === '2026'
+            ? 'Kelompok & Nomor/Pernyataan Standar pada berkas/tautan akan otomatis mengikuti Standar Utama.'
+            : 'Standar mutu berkas & tautan akan otomatis disesuaikan dengan Bidang yang dipilih.';
+    }
+}
+
 function handleBatchCardBidangChange(idx, bidangId) {
     const card = document.getElementById(`docCard_${idx}`);
     if (!card) return;
-    updateSubStandarPickersInContainer(card, bidangId);
+    const sel = card.querySelector(`select[name="docs[${idx}][bidang_id]"]`);
+    const opt = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+    const optVersi = opt ? opt.getAttribute('data-versi') : null;
+    const taVal = card.querySelector(`input[name="docs[${idx}][tahun_akademik]"]`)?.value || '';
+    let mode = optVersi || card.getAttribute('data-schema-mode') || (isNewStandarPeriodJS(taVal) ? '2026' : 'legacy');
+    if (!bidangId) mode = isNewStandarPeriodJS(taVal) ? '2026' : 'legacy';
+    updateCardSchemaLabels(idx, mode);
+    updateSubStandarPickersInContainer(card, bidangId, mode);
     if (typeof window.refreshBatchAddCardState === 'function') {
         window.refreshBatchAddCardState();
     }
@@ -2148,7 +2324,9 @@ function renderSingleFileItemHtml(idx, file, folderName, cardBidangId) {
     const badgeType = `<span class="badge ${vMeta.bg} border px-2 py-0.5 fw-bold" style="font-size:0.68rem;"><i class="fas ${vMeta.icon} me-1"></i> ${vMeta.tag}</span>`;
     const iconClass = vMeta.icon;
     const bgClass = vMeta.bg;
-    const pickerHtml = renderSubStandarPicker(`docs[${idx}][file_sub_bidang][${file._file_id}][]`, file._sub_bidang_ids || [], `card_${idx}_file_${file._file_id}`, cardBidangId);
+    const cardEl = document.getElementById(`docCard_${idx}`);
+    const cardMode = cardEl ? (cardEl.getAttribute('data-schema-mode') || 'legacy') : 'legacy';
+    const pickerHtml = renderSubStandarPicker(`docs[${idx}][file_sub_bidang][${file._file_id}][]`, file._sub_bidang_ids || [], `card_${idx}_file_${file._file_id}`, cardBidangId, cardMode);
 
     return `
         <div class="card p-3 bg-white border rounded-3 shadow-2xs mb-2.5" id="file_row_${idx}_${file._file_id}">
@@ -2169,6 +2347,7 @@ function renderSingleFileItemHtml(idx, file, folderName, cardBidangId) {
                     <i class="fas fa-trash-can me-1"></i> Hapus
                 </button>
             </div>
+            <input type="hidden" name="docs[${idx}][file_key][]" value="${escapeHtml(file._file_id)}">
             <input type="hidden" name="docs[${idx}][file_folder][]" value="${escapeHtml(file._folder_name || folderName || 'Utama')}">
             <input type="hidden" name="docs[${idx}][file_category][]" value="${escapeHtml(file._category || 'file')}">
             <div class="mt-2.5 mb-2">
@@ -2212,7 +2391,9 @@ function renderSingleFileItemHtml(idx, file, folderName, cardBidangId) {
 }
 
 function renderSingleLinkItemHtml(idx, link, folderName, cardBidangId) {
-    const pickerHtml = renderSubStandarPicker(`docs[${idx}][external_link_sub_bidang][${link.id}][]`, link.sub_bidang_ids || [], `card_${idx}_link_${link.id}`, cardBidangId);
+    const cardEl = document.getElementById(`docCard_${idx}`);
+    const cardMode = cardEl ? (cardEl.getAttribute('data-schema-mode') || 'legacy') : 'legacy';
+    const pickerHtml = renderSubStandarPicker(`docs[${idx}][external_link_sub_bidang][${link.id}][]`, link.sub_bidang_ids || [], `card_${idx}_link_${link.id}`, cardBidangId, cardMode);
 
     return `
         <div class="card p-3 bg-white border rounded-3 shadow-2xs mb-2.5" id="link_row_${idx}_${link.id}">
@@ -2231,6 +2412,7 @@ function renderSingleLinkItemHtml(idx, link, folderName, cardBidangId) {
                     <i class="fas fa-trash-can me-1"></i> Hapus
                 </button>
             </div>
+            <input type="hidden" name="docs[${idx}][external_link_key][]" value="${escapeHtml(link.id)}">
             <input type="hidden" name="docs[${idx}][external_link_folder][]" value="${escapeHtml(link.folder_name || folderName || 'Utama')}">
             <div class="mt-2 mb-2">
                 <label class="form-label fw-bold text-dark mb-1 small d-flex align-items-center gap-1.5" style="font-size: 0.78rem;">
@@ -2981,12 +3163,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             }
 
-            // 4. Validasi Bidang Standar Mutu (jika terbitkan)
+            // 4. Validasi Bidang / Standar Utama & Butir Standar 2026 (jika terbitkan)
+            const cardSchemaMode = card.getAttribute('data-schema-mode') || 'legacy';
             if (isPublish) {
                 const bidangSel = card.querySelector(`select[name="docs[${idx}][bidang_id]"]`);
                 if (!bidangSel || !bidangSel.value) {
                     openCardIfCollapsed(card);
-                    showFormValidationError(`Bidang Standar Mutu pada Dokumen #${docNum} (${docTitle}) wajib dipilih.`, bidangSel);
+                    const lblNoun = (cardSchemaMode === '2026') ? 'Standar Utama' : 'Bidang Standar Mutu';
+                    showFormValidationError(`${lblNoun} pada Dokumen #${docNum} (${docTitle}) wajib dipilih.`, bidangSel);
                     return false;
                 }
             }
@@ -3076,11 +3260,13 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
 
-        // 3. Bidang Standar Mutu
+        // 3. Bidang / Standar Utama
+        const formSchemaMode = singleForm.getAttribute('data-schema-mode') || 'legacy';
         if (isPublish) {
             const bidangSel = singleForm.querySelector('#bidang_id') || singleForm.querySelector('select[name="bidang_id"]');
             if (!bidangSel || !bidangSel.value) {
-                showFormValidationError('Bidang standar mutu wajib dipilih.', bidangSel);
+                const lblNoun = (formSchemaMode === '2026') ? 'Standar Utama' : 'Bidang standar mutu';
+                showFormValidationError(`${lblNoun} wajib dipilih.`, bidangSel);
                 return false;
             }
         }
@@ -3273,6 +3459,13 @@ document.addEventListener('DOMContentLoaded', function() {
                         inpCat.name = `docs[${idx}][files_base64][${fIdx}][file_category]`;
                         inpCat.value = file._category || 'file';
                         batchForm.appendChild(inpCat);
+
+                        const inpFKey = document.createElement('input');
+                        inpFKey.type = 'hidden';
+                        inpFKey.className = 'input-file-base64';
+                        inpFKey.name = `docs[${idx}][files_base64][${fIdx}][file_key]`;
+                        inpFKey.value = file._file_id || String(fIdx);
+                        batchForm.appendChild(inpFKey);
                     }
                 }
 
@@ -3536,6 +3729,18 @@ function handleSingleDateChange(dateVal) {
     const taInput = document.getElementById('tahun_akademik');
     if (taInput && computedTa) {
         taInput.value = computedTa;
+        const form = document.getElementById('documentUploadForm') || document.getElementById('editDocForm');
+        const prevMode = form ? (form.getAttribute('data-schema-mode') || 'legacy') : 'legacy';
+        const nextMode = isNewStandarPeriodJS(computedTa) ? '2026' : 'legacy';
+        if (prevMode !== nextMode) {
+            const sel = document.getElementById('bidang_id');
+            if (sel) {
+                sel.innerHTML = buildBidangOrStandarOptionsHtml(nextMode, '', nextMode === '2026' ? LEGACY_FALLBACK_BIDANG : null);
+            }
+            updateSingleSchemaLabels(nextMode);
+            const rightCol = document.getElementById('rightUploadCol');
+            if (rightCol) updateSubStandarPickersInContainer(rightCol, '', nextMode);
+        }
         checkSingleUploadAccess(computedTa, dateVal);
     }
 }
@@ -3551,6 +3756,25 @@ function handleCardDateChange(cardIdx, dateVal) {
     const taInput = document.getElementById(`doc_ta_${cardIdx}`);
     if (taInput && computedTa) {
         taInput.value = computedTa;
+        const card = document.getElementById(`docCard_${cardIdx}`);
+        if (card) {
+            const prevMode = card.getAttribute('data-schema-mode') || 'legacy';
+            const nextMode = isNewStandarPeriodJS(computedTa) ? '2026' : 'legacy';
+            if (prevMode !== nextMode) {
+                const sel = card.querySelector(`select[name="docs[${cardIdx}][bidang_id]"]`);
+                if (sel) {
+                    sel.innerHTML = buildBidangOrStandarOptionsHtml(nextMode, '');
+                }
+                if (typeof batchStagedFiles !== 'undefined' && Array.isArray(batchStagedFiles[cardIdx])) {
+                    batchStagedFiles[cardIdx].forEach(f => { f._sub_bidang_ids = []; });
+                }
+                if (typeof batchCardLinks !== 'undefined' && Array.isArray(batchCardLinks[cardIdx])) {
+                    batchCardLinks[cardIdx].forEach(l => { l.sub_bidang_ids = []; });
+                }
+                updateCardSchemaLabels(cardIdx, nextMode);
+                updateSubStandarPickersInContainer(card, '', nextMode);
+            }
+        }
         checkCardUploadAccess(cardIdx, computedTa, dateVal);
     }
 }

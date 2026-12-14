@@ -67,6 +67,10 @@ $router->post('admin/sub-bidang/save', ['SuperAdminController', 'saveSubBidang']
 $router->get('admin/sub-bidang/save', function() { redirect('admin/bidang'); });
 $router->post('admin/sub-bidang/delete/{id}', ['SuperAdminController', 'deleteSubBidang']);
 
+// Master Butir Standar Mutu Skema 2026/2027+ (LPM)
+$router->post('admin/standar-butir/save', ['SuperAdminController', 'saveButir']);
+$router->post('admin/standar-butir/delete/{id:\d+}', ['SuperAdminController', 'deleteButir']);
+
 // Pusat Review & Verifikasi Dokumen Mutu (Admin LPM / Super Admin)
 $router->get('admin/review', ['SuperAdminController', 'reviewHub']);
 $router->get('admin/review-hub', ['SuperAdminController', 'reviewHub']);
@@ -220,6 +224,8 @@ $router->post('gpm/master-standar/bidang/save', ['GpmController', 'saveBidang'])
 $router->post('gpm/master-standar/bidang/delete/{id:\d+}', ['GpmController', 'deleteBidang']);
 $router->post('gpm/master-standar/sub-bidang/save', ['GpmController', 'saveSubBidang']);
 $router->post('gpm/master-standar/sub-bidang/delete/{id:\d+}', ['GpmController', 'deleteSubBidang']);
+$router->post('gpm/master-standar/butir/save', ['GpmController', 'saveButir']);
+$router->post('gpm/master-standar/butir/delete/{id:\d+}', ['GpmController', 'deleteButir']);
 
 // GPM Monitoring & Evaluasi Kinerja Dekanat & Prodi Binaan
 $router->get('gpm/monitoring-kinerja', ['GpmController', 'monitoringKinerja']);

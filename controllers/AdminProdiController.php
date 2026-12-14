@@ -140,9 +140,11 @@ class AdminProdiController extends Controller {
         $bidangList = $this->getScopedBidangList();
 
         // Parameter filter & paginasi
-        $siklusFilter  = strtolower(trim($_GET['siklus'] ?? ''));
-        $bidangFilter  = !empty($_GET['bidang_id']) ? (int)$_GET['bidang_id'] : 0;
-        $tahunFilter   = trim($_GET['tahun_akademik'] ?? '');
+        $siklusFilter    = strtolower(trim($_GET['siklus'] ?? ''));
+        $bidangFilter    = !empty($_GET['bidang_id']) ? (int)$_GET['bidang_id'] : 0;
+        $subBidangFilter = !empty($_GET['sub_bidang_id']) ? (int)$_GET['sub_bidang_id'] : 0;
+        $butirFilter     = !empty($_GET['butir_id']) ? (int)$_GET['butir_id'] : 0;
+        $tahunFilter     = trim($_GET['tahun_akademik'] ?? '');
         $statusFilter  = trim($_GET['status_review'] ?? '');
         $search        = trim($_GET['search'] ?? $_GET['q'] ?? '');
         $perPage       = !empty($_GET['per_page']) ? (int)$_GET['per_page'] : 50;
@@ -180,9 +182,12 @@ class AdminProdiController extends Controller {
         $baseWhere = ["d.prodi_id = ?", "d.deleted_at IS NULL", "d.status_review != 'draft'"];
         $baseParams = [$this->prodiId];
 
-        if (!empty($bidangFilter)) {
-            $baseWhere[] = "d.bidang_id = ?";
-            $baseParams[] = $bidangFilter;
+        if (!empty($bidangFilter) || $subBidangFilter > 0 || $butirFilter > 0) {
+            $stdFlt = build_adaptive_standard_filter_sql('d', $bidangFilter, $subBidangFilter, $butirFilter);
+            foreach ($stdFlt['clauses'] as $cl) {
+                $baseWhere[] = $cl;
+            }
+            $baseParams = array_merge($baseParams, $stdFlt['params']);
         }
 
         if (!empty($tahunFilter)) {
@@ -539,11 +544,26 @@ class AdminProdiController extends Controller {
     }
 
     /**
+     * Dapatkan daftar butir standar skema 2026/2027+ yang relevan untuk prodi ini
+     */
+    private function getScopedButirList(): array {
+        $fakId = (int)($this->prodi['fakultas_id'] ?? 0);
+        return array_values(array_filter(get_all_butir_standar_map(), function ($bt) use ($fakId) {
+            $sc = $bt['scope'] ?? 'universitas';
+            if ($sc === 'universitas') return true;
+            if ($sc === 'fakultas' && (int)($bt['fakultas_id'] ?? 0) === $fakId) return true;
+            if ($sc === 'prodi' && (int)($bt['prodi_id'] ?? 0) === $this->prodiId) return true;
+            return false;
+        }));
+    }
+
+    /**
      * Form Tambah Dokumen
      */
     public function createDocument(): void {
         $bidangList = $this->getScopedBidangList();
         $subBidangList = $this->getScopedSubBidangList();
+        $butirList = $this->getScopedButirList();
 
         $existingCyclesWithStages = $this->getExistingCyclesWithStages();
 
@@ -565,6 +585,7 @@ class AdminProdiController extends Controller {
             'prodi' => $this->prodi,
             'bidangList' => $bidangList,
             'subBidangList' => $subBidangList,
+            'butirList' => $butirList,
             'doc' => null,
             'docFiles' => [],
             'existingCycles' => $existingCyclesWithStages,
@@ -626,6 +647,7 @@ class AdminProdiController extends Controller {
                 'file_category' => 'link',
                 'external_link' => $lItem['url'],
                 'sub_bidang_ids' => $lItem['sub_bidang_ids'] ?? [],
+                'butir_ids' => $lItem['butir_ids'] ?? [],
                 'created_at' => $doc['created_at']
             ];
         }
@@ -679,6 +701,7 @@ class AdminProdiController extends Controller {
 
         $bidangList = $this->getScopedBidangList();
         $subBidangList = $this->getScopedSubBidangList();
+        $butirList = $this->getScopedButirList();
 
         $doc['files'] = $docFiles;
 
@@ -687,6 +710,7 @@ class AdminProdiController extends Controller {
             'prodi' => $this->prodi,
             'bidangList' => $bidangList,
             'subBidangList' => $subBidangList,
+            'butirList' => $butirList,
             'doc' => $doc,
             'docFiles' => $docFiles,
             'isEdit' => true
@@ -741,6 +765,8 @@ class AdminProdiController extends Controller {
                     // Parse multi-links GDrive
                     $rawLinks = [];
                     $batchLinkSubs = $d['external_link_sub_bidang'] ?? [];
+                    $batchLinkButirs = $d['external_link_butir'] ?? [];
+                    $batchLinkKeys = !empty($d['external_link_key']) && is_array($d['external_link_key']) ? array_values($d['external_link_key']) : [];
                     $batchLinkFolders = !empty($d['external_link_folder']) && is_array($d['external_link_folder']) ? array_values($d['external_link_folder']) : [];
                     if (!empty($d['external_links']) && is_array($d['external_links'])) {
                         $linkNarasis = !empty($d['external_link_narasi']) && is_array($d['external_link_narasi']) ? array_values($d['external_link_narasi']) : [];
@@ -758,9 +784,17 @@ class AdminProdiController extends Controller {
                                 if (empty($tNarasi)) {
                                     $tNarasi = "Tautan dokumen resmi untuk " . (!empty($namaDokumen) ? $namaDokumen : 'dokumen mutu');
                                 }
-                                $lSubs = !empty($batchLinkSubs[$lIdx]) && is_array($batchLinkSubs[$lIdx])
-                                    ? array_values(array_filter(array_map('intval', $batchLinkSubs[$lIdx])))
+                                $lKey = $batchLinkKeys[$lIdx] ?? $lIdx;
+                                $rawLButirs = $batchLinkButirs[$lKey] ?? ($batchLinkButirs[$lIdx] ?? []);
+                                $lButirs = is_array($rawLButirs) ? array_values(array_filter(array_map('intval', $rawLButirs))) : [];
+                                $rawLSubs = $batchLinkSubs[$lKey] ?? ($batchLinkSubs[$lIdx] ?? []);
+                                $lSubs = is_array($rawLSubs) && !empty($rawLSubs)
+                                    ? array_values(array_filter(array_map('intval', $rawLSubs)))
                                     : ($subBidangId ? [(int)$subBidangId] : []);
+                                if (!empty($lButirs)) {
+                                    $derivedL = derive_standards_from_butir_ids($this->db, $lButirs);
+                                    $lSubs = $derivedL['sub_bidang_ids'];
+                                }
                                 $isLim = isset($linkIsLims[$lIdx]) ? (!empty($linkIsLims[$lIdx]) ? 1 : 0) : 1;
                                 $pLim = isset($linkPLims[$lIdx]) ? max(1, (int)$linkPLims[$lIdx]) : 1;
                                 $canDl = !empty($linkCanDls[$lIdx]) ? 1 : 0;
@@ -773,7 +807,8 @@ class AdminProdiController extends Controller {
                                     'is_page_limited' => $isLim,
                                     'public_page_limit' => $pLim,
                                     'can_download_public' => $canDl,
-                                    'sub_bidang_ids' => $lSubs
+                                    'sub_bidang_ids' => $lSubs,
+                                    'butir_ids' => $lButirs
                                 ];
                             }
                         }
@@ -792,7 +827,8 @@ class AdminProdiController extends Controller {
                                 'is_page_limited' => 1,
                                 'public_page_limit' => 1,
                                 'can_download_public' => 0,
-                                'sub_bidang_ids' => $subBidangId ? [(int)$subBidangId] : []
+                                'sub_bidang_ids' => $subBidangId ? [(int)$subBidangId] : [],
+                                'butir_ids' => []
                             ];
                         }
                     }
@@ -817,6 +853,8 @@ class AdminProdiController extends Controller {
                     $uploadedFilesList = [];
                     $fileKey = "files_{$cardIdx}";
                     $batchFileSubs = $d['file_sub_bidang'] ?? [];
+                    $batchFileButirs = $d['file_butir'] ?? [];
+                    $batchFileKeys = !empty($d['file_key']) && is_array($d['file_key']) ? array_values($d['file_key']) : [];
                     $batchFileFolders = !empty($d['file_folder']) && is_array($d['file_folder']) ? array_values($d['file_folder']) : [];
                     $batchFileCats = !empty($d['file_category']) && is_array($d['file_category']) ? array_values($d['file_category']) : [];
 
@@ -830,9 +868,17 @@ class AdminProdiController extends Controller {
                                     if (empty($fNarasi)) {
                                         $fNarasi = "Berkas lampiran resmi untuk dokumen " . (!empty($namaDokumen) ? $namaDokumen : $origName);
                                     }
-                                    $fSubs = !empty($batchFileSubs[$fIdx]) && is_array($batchFileSubs[$fIdx])
-                                        ? array_values(array_filter(array_map('intval', $batchFileSubs[$fIdx])))
+                                    $fKeyId = $batchFileKeys[$fIdx] ?? $fIdx;
+                                    $rawFButirs = $batchFileButirs[$fKeyId] ?? ($batchFileButirs[$fIdx] ?? []);
+                                    $fButirs = is_array($rawFButirs) ? array_values(array_filter(array_map('intval', $rawFButirs))) : [];
+                                    $rawFSubs = $batchFileSubs[$fKeyId] ?? ($batchFileSubs[$fIdx] ?? []);
+                                    $fSubs = is_array($rawFSubs) && !empty($rawFSubs)
+                                        ? array_values(array_filter(array_map('intval', $rawFSubs)))
                                         : ($subBidangId ? [(int)$subBidangId] : []);
+                                    if (!empty($fButirs)) {
+                                        $derivedF = derive_standards_from_butir_ids($this->db, $fButirs);
+                                        $fSubs = $derivedF['sub_bidang_ids'];
+                                    }
                                     $tmpName = $_FILES[$fileKey]['tmp_name'][$fIdx];
                                     $size = $_FILES[$fileKey]['size'][$fIdx];
                                     $fileName = 'DOC_' . $this->prodiId . '_' . time() . '_' . uniqid() . '.' . $ext;
@@ -861,7 +907,8 @@ class AdminProdiController extends Controller {
                                             'folder_name' => $fFolder,
                                             'file_category' => $fCat,
                                             'narasi' => $fNarasi,
-                                            'sub_bidang_ids' => $fSubs
+                                            'sub_bidang_ids' => $fSubs,
+                                            'butir_ids' => $fButirs
                                         ];
                                     }
                                 }
@@ -882,9 +929,17 @@ class AdminProdiController extends Controller {
                                 if (empty($fNarasi)) {
                                     $fNarasi = "Berkas lampiran resmi untuk dokumen " . (!empty($namaDokumen) ? $namaDokumen : $origName);
                                 }
-                                $fSubs = !empty($batchFileSubs[$fIdx]) && is_array($batchFileSubs[$fIdx])
-                                    ? array_values(array_filter(array_map('intval', $batchFileSubs[$fIdx])))
+                                $fKeyId = ($b64Item['file_key'] ?? '') !== '' ? $b64Item['file_key'] : ($batchFileKeys[$fIdx] ?? $fIdx);
+                                $rawFButirs = $batchFileButirs[$fKeyId] ?? ($batchFileButirs[$fIdx] ?? []);
+                                $fButirs = is_array($rawFButirs) ? array_values(array_filter(array_map('intval', $rawFButirs))) : [];
+                                $rawFSubs = $batchFileSubs[$fKeyId] ?? ($batchFileSubs[$fIdx] ?? []);
+                                $fSubs = is_array($rawFSubs) && !empty($rawFSubs)
+                                    ? array_values(array_filter(array_map('intval', $rawFSubs)))
                                     : ($subBidangId ? [(int)$subBidangId] : []);
+                                if (!empty($fButirs)) {
+                                    $derivedF = derive_standards_from_butir_ids($this->db, $fButirs);
+                                    $fSubs = $derivedF['sub_bidang_ids'];
+                                }
                                 
                                 if (preg_match('/^data:.*?;base64,/', $rawB64, $m)) {
                                     $rawB64 = substr($rawB64, strlen($m[0]));
@@ -914,7 +969,8 @@ class AdminProdiController extends Controller {
                                             'folder_name' => $fFolder,
                                             'file_category' => $fCat,
                                             'narasi' => $fNarasi,
-                                            'sub_bidang_ids' => $fSubs
+                                            'sub_bidang_ids' => $fSubs,
+                                            'butir_ids' => $fButirs
                                         ];
                                     }
                                 }
@@ -922,17 +978,32 @@ class AdminProdiController extends Controller {
                         }
                     }
 
-                    // Kumpulkan seluruh sub standar dari berkas dan link
+                    // Kumpulkan seluruh sub standar & butir standar 2026 dari berkas dan link
                     $allDocSubIds = [];
+                    $allDocButirIds = [];
                     if ($subBidangId) $allDocSubIds[] = (int)$subBidangId;
                     foreach ($uploadedFilesList as $uf) {
                         if (!empty($uf['sub_bidang_ids'])) {
                             $allDocSubIds = array_merge($allDocSubIds, $uf['sub_bidang_ids']);
                         }
+                        if (!empty($uf['butir_ids'])) {
+                            $allDocButirIds = array_merge($allDocButirIds, $uf['butir_ids']);
+                        }
                     }
                     foreach ($rawLinks as $rl) {
                         if (!empty($rl['sub_bidang_ids'])) {
                             $allDocSubIds = array_merge($allDocSubIds, $rl['sub_bidang_ids']);
+                        }
+                        if (!empty($rl['butir_ids'])) {
+                            $allDocButirIds = array_merge($allDocButirIds, $rl['butir_ids']);
+                        }
+                    }
+                    $allDocButirIds = array_values(array_unique(array_filter($allDocButirIds)));
+                    if (!empty($allDocButirIds)) {
+                        $derivedDoc = derive_standards_from_butir_ids($this->db, $allDocButirIds);
+                        $allDocSubIds = array_merge($allDocSubIds, $derivedDoc['sub_bidang_ids']);
+                        if (empty($bidangId) && !empty($derivedDoc['bidang_ids'])) {
+                            $bidangId = $derivedDoc['bidang_ids'][0];
                         }
                     }
                     $allDocSubIds = array_values(array_unique(array_filter($allDocSubIds)));
@@ -1062,8 +1133,8 @@ class AdminProdiController extends Controller {
                     ]);
                     $newDocId = (int)$this->db->lastInsertId();
 
-                    // Sinkronisasi sub bidang dokumen induk
-                    sync_document_sub_bidang($this->db, $newDocId, $allDocSubIds);
+                    // Sinkronisasi sub bidang & butir standar 2026 dokumen induk
+                    sync_document_standards_dual($this->db, $newDocId, $allDocSubIds, $allDocButirIds);
 
                     // Insert all files into ppepp_document_files with narasi
                     $sortOrder = 1;
@@ -1089,7 +1160,7 @@ class AdminProdiController extends Controller {
                                 $fIsLim, $fPLim, $fCanDl
                             ]);
                             $newFileId = (int)$this->db->lastInsertId();
-                            sync_file_sub_bidang($this->db, $newFileId, $uFile['sub_bidang_ids']);
+                            sync_file_standards_dual($this->db, $newFileId, $uFile['sub_bidang_ids'] ?? [], $uFile['butir_ids'] ?? []);
                         }
                     }
 
@@ -1107,8 +1178,8 @@ class AdminProdiController extends Controller {
                                 $rl['is_page_limited'] ?? 1, $rl['public_page_limit'] ?? 1, $rl['can_download_public'] ?? 0
                             ]);
                             $newLinkId = (int)$this->db->lastInsertId();
-                            if (!empty($rl['sub_bidang_ids'])) {
-                                sync_file_sub_bidang($this->db, $newLinkId, $rl['sub_bidang_ids']);
+                            if (!empty($rl['sub_bidang_ids']) || !empty($rl['butir_ids'])) {
+                                sync_file_standards_dual($this->db, $newLinkId, $rl['sub_bidang_ids'] ?? [], $rl['butir_ids'] ?? []);
                             }
                         }
                     }
@@ -1189,6 +1260,7 @@ class AdminProdiController extends Controller {
         // Process Google Drive Links
         $rawSingleLinks = [];
         $linkSubBidangs = $_POST['external_link_sub_bidang'] ?? [];
+        $linkButirs = $_POST['external_link_butir'] ?? [];
         if (!empty($_POST['external_links']) && is_array($_POST['external_links'])) {
             $linkCanDls = !empty($_POST['external_link_can_download']) && is_array($_POST['external_link_can_download']) ? array_values($_POST['external_link_can_download']) : [];
             $linkIsLims = !empty($_POST['external_link_is_limited']) && is_array($_POST['external_link_is_limited']) ? array_values($_POST['external_link_is_limited']) : [];
@@ -1205,9 +1277,16 @@ class AdminProdiController extends Controller {
                     if (empty($tNarasi)) {
                         $tNarasi = "Tautan dokumen resmi untuk " . (!empty($namaDokumen) ? $namaDokumen : 'dokumen mutu');
                     }
+                    $lButirs = !empty($linkButirs[$lIdx]) && is_array($linkButirs[$lIdx])
+                        ? array_values(array_filter(array_map('intval', $linkButirs[$lIdx])))
+                        : [];
                     $lSubs = !empty($linkSubBidangs[$lIdx]) && is_array($linkSubBidangs[$lIdx])
                         ? array_values(array_filter(array_map('intval', $linkSubBidangs[$lIdx])))
                         : ($subBidangId ? [(int)$subBidangId] : []);
+                    if (!empty($lButirs)) {
+                        $derivedL = derive_standards_from_butir_ids($this->db, $lButirs);
+                        $lSubs = $derivedL['sub_bidang_ids'];
+                    }
                     $isLim = isset($linkIsLims[$lIdx]) ? (!empty($linkIsLims[$lIdx]) ? 1 : 0) : 1;
                     $pLim = isset($linkPLims[$lIdx]) ? max(1, (int)$linkPLims[$lIdx]) : 1;
                     $canDl = !empty($linkCanDls[$lIdx]) ? 1 : 0;
@@ -1217,7 +1296,8 @@ class AdminProdiController extends Controller {
                         'is_page_limited' => $isLim,
                         'public_page_limit' => $pLim,
                         'can_download_public' => $canDl,
-                        'sub_bidang_ids' => $lSubs
+                        'sub_bidang_ids' => $lSubs,
+                        'butir_ids' => $lButirs
                     ];
                 }
             }
@@ -1235,7 +1315,8 @@ class AdminProdiController extends Controller {
                     'is_page_limited' => 1,
                     'public_page_limit' => 1,
                     'can_download_public' => 0,
-                    'sub_bidang_ids' => $subBidangId ? [(int)$subBidangId] : []
+                    'sub_bidang_ids' => $subBidangId ? [(int)$subBidangId] : [],
+                    'butir_ids' => []
                 ];
             }
         }
@@ -1301,20 +1382,40 @@ class AdminProdiController extends Controller {
             redirect($redirectUrl);
         }
 
-        // Himpun seluruh sub standar dari link, berkas eksisting, dan berkas baru
+        // Himpun seluruh sub standar & butir standar dari link, berkas eksisting, dan berkas baru
         $allDocSubIds = [];
+        $allDocButirIds = [];
         if ($subBidangId) $allDocSubIds[] = (int)$subBidangId;
         foreach ($rawSingleLinks as $rl) {
             if (!empty($rl['sub_bidang_ids'])) $allDocSubIds = array_merge($allDocSubIds, $rl['sub_bidang_ids']);
+            if (!empty($rl['butir_ids'])) $allDocButirIds = array_merge($allDocButirIds, $rl['butir_ids']);
         }
         if (!empty($_POST['existing_file_sub_bidang']) && is_array($_POST['existing_file_sub_bidang'])) {
             foreach ($_POST['existing_file_sub_bidang'] as $fSubs) {
                 if (is_array($fSubs)) $allDocSubIds = array_merge($allDocSubIds, $fSubs);
             }
         }
+        if (!empty($_POST['existing_file_butir']) && is_array($_POST['existing_file_butir'])) {
+            foreach ($_POST['existing_file_butir'] as $fBts) {
+                if (is_array($fBts)) $allDocButirIds = array_merge($allDocButirIds, $fBts);
+            }
+        }
         if (!empty($_POST['new_file_sub_bidang']) && is_array($_POST['new_file_sub_bidang'])) {
             foreach ($_POST['new_file_sub_bidang'] as $fSubs) {
                 if (is_array($fSubs)) $allDocSubIds = array_merge($allDocSubIds, $fSubs);
+            }
+        }
+        if (!empty($_POST['new_file_butir']) && is_array($_POST['new_file_butir'])) {
+            foreach ($_POST['new_file_butir'] as $fBts) {
+                if (is_array($fBts)) $allDocButirIds = array_merge($allDocButirIds, $fBts);
+            }
+        }
+        $allDocButirIds = array_values(array_unique(array_filter(array_map('intval', $allDocButirIds))));
+        if (!empty($allDocButirIds)) {
+            $derivedSingleDoc = derive_standards_from_butir_ids($this->db, $allDocButirIds);
+            $allDocSubIds = array_merge($allDocSubIds, $derivedSingleDoc['sub_bidang_ids']);
+            if (empty($bidangId) && !empty($derivedSingleDoc['bidang_ids'])) {
+                $bidangId = $derivedSingleDoc['bidang_ids'][0];
             }
         }
         $allDocSubIds = array_values(array_unique(array_filter(array_map('intval', $allDocSubIds))));
@@ -1481,6 +1582,7 @@ class AdminProdiController extends Controller {
                 $exPLim = $_POST['existing_file_page_limit'] ?? [];
                 $exCanDl = $_POST['existing_file_can_download'] ?? [];
                 $exSubs = $_POST['existing_file_sub_bidang'] ?? [];
+                $exButirs = $_POST['existing_file_butir'] ?? [];
                 $exFolders = $_POST['existing_file_folder'] ?? [];
 
                 foreach ($_POST['existing_file_narasi'] as $fId => $fNarasi) {
@@ -1509,10 +1611,13 @@ class AdminProdiController extends Controller {
                         }
                     }
 
+                    $fButirArray = !empty($exButirs[$fId]) && is_array($exButirs[$fId])
+                        ? array_values(array_filter(array_map('intval', $exButirs[$fId])))
+                        : [];
                     $fSubArray = !empty($exSubs[$fId]) && is_array($exSubs[$fId])
                         ? array_values(array_filter(array_map('intval', $exSubs[$fId])))
-                        : ($subBidangId ? [(int)$subBidangId] : []);
-                    sync_file_sub_bidang($this->db, $fId, $fSubArray);
+                        : (!empty($fButirArray) ? [] : ($subBidangId ? [(int)$subBidangId] : []));
+                    sync_file_standards_dual($this->db, $fId, $fSubArray, $fButirArray);
                 }
             }
 
@@ -1526,6 +1631,7 @@ class AdminProdiController extends Controller {
                 $newPLim = $_POST['new_file_page_limit'] ?? [];
                 $newCanDl = $_POST['new_file_can_download'] ?? [];
                 $newSubs = $_POST['new_file_sub_bidang'] ?? [];
+                $newButirs = $_POST['new_file_butir'] ?? [];
                 $newFolders = !empty($_POST['new_file_folder']) && is_array($_POST['new_file_folder']) ? array_values($_POST['new_file_folder']) : [];
                 $newCats = !empty($_POST['new_file_category']) && is_array($_POST['new_file_category']) ? array_values($_POST['new_file_category']) : [];
                 $sortOrder = 1;
@@ -1534,9 +1640,12 @@ class AdminProdiController extends Controller {
                     $fIsLimVal = isset($newIsLim[$uIdx]) ? (!empty($newIsLim[$uIdx]) ? 1 : 0) : ($isPageLimited ? 1 : 0);
                     $fPLimVal = isset($newPLim[$uIdx]) ? max(1, (int)$newPLim[$uIdx]) : ($isPageLimited ? $publicPageLimit : 1);
                     $fCanDlVal = isset($newCanDl[$uIdx]) ? (!empty($newCanDl[$uIdx]) ? 1 : 0) : $canDownloadPublic;
+                    $fButirArray = !empty($newButirs[$uIdx]) && is_array($newButirs[$uIdx])
+                        ? array_values(array_filter(array_map('intval', $newButirs[$uIdx])))
+                        : [];
                     $fSubArray = !empty($newSubs[$uIdx]) && is_array($newSubs[$uIdx])
                         ? array_values(array_filter(array_map('intval', $newSubs[$uIdx])))
-                        : ($subBidangId ? [(int)$subBidangId] : []);
+                        : (!empty($fButirArray) ? [] : ($subBidangId ? [(int)$subBidangId] : []));
                     $fSubsJson = json_encode($fSubArray);
                     $fFolder = trim($newFolders[$uIdx] ?? 'Utama') ?: 'Utama';
                     $fCat = !empty($newCats[$uIdx]) ? $newCats[$uIdx] : (in_array(strtolower($uFile['file_extension'] ?? ''), ['jpg', 'jpeg', 'png', 'webp']) ? 'photo' : 'file');
@@ -1548,9 +1657,12 @@ class AdminProdiController extends Controller {
                         $fIsLimVal, $fPLimVal, $fCanDlVal
                     ]);
                     $newFileId = (int)$this->db->lastInsertId();
-                    sync_file_sub_bidang($this->db, $newFileId, $fSubArray);
+                    sync_file_standards_dual($this->db, $newFileId, $fSubArray, $fButirArray);
                     if (!empty($fSubArray)) {
                         $allDocSubIds = array_merge($allDocSubIds, $fSubArray);
+                    }
+                    if (!empty($fButirArray)) {
+                        $allDocButirIds = array_merge($allDocButirIds, $fButirArray);
                     }
                 }
             }
@@ -1566,6 +1678,7 @@ class AdminProdiController extends Controller {
                 $newPLim = $_POST['new_file_page_limit'] ?? [];
                 $newCanDl = $_POST['new_file_can_download'] ?? [];
                 $newSubs = $_POST['new_file_sub_bidang'] ?? [];
+                $newButirs = $_POST['new_file_butir'] ?? [];
                 $newFolders = !empty($_POST['new_file_folder']) && is_array($_POST['new_file_folder']) ? array_values($_POST['new_file_folder']) : [];
                 $newCats = !empty($_POST['new_file_category']) && is_array($_POST['new_file_category']) ? array_values($_POST['new_file_category']) : [];
                 $nextSort = 1;
@@ -1583,9 +1696,12 @@ class AdminProdiController extends Controller {
                         $fIsLimVal = isset($newIsLim[$idx]) ? (!empty($newIsLim[$idx]) ? 1 : 0) : ($isPageLimited ? 1 : 0);
                         $fPLimVal = isset($newPLim[$idx]) ? max(1, (int)$newPLim[$idx]) : ($isPageLimited ? $publicPageLimit : 1);
                         $fCanDlVal = isset($newCanDl[$idx]) ? (!empty($newCanDl[$idx]) ? 1 : 0) : $canDownloadPublic;
+                        $fButirArray = !empty($newButirs[$idx]) && is_array($newButirs[$idx])
+                            ? array_values(array_filter(array_map('intval', $newButirs[$idx])))
+                            : [];
                         $fSubArray = !empty($newSubs[$idx]) && is_array($newSubs[$idx])
                             ? array_values(array_filter(array_map('intval', $newSubs[$idx])))
-                            : ($subBidangId ? [(int)$subBidangId] : []);
+                            : (!empty($fButirArray) ? [] : ($subBidangId ? [(int)$subBidangId] : []));
                         $fSubsJson = json_encode($fSubArray);
                         $fFolder = trim($b64Item['folder_name'] ?? ($newFolders[$idx] ?? 'Utama')) ?: 'Utama';
                         $fCat = !empty($b64Item['file_category']) ? $b64Item['file_category'] : (in_array($ext, ['jpg', 'jpeg', 'png', 'webp']) ? 'photo' : (in_array($ext, ['mp4', 'mkv', 'mov', 'webm', 'avi', 'm4a']) ? 'video' : 'file'));
@@ -1617,9 +1733,12 @@ class AdminProdiController extends Controller {
                                     $fIsLimVal, $fPLimVal, $fCanDlVal
                                 ]);
                                 $newFid = (int)$this->db->lastInsertId();
-                                sync_file_sub_bidang($this->db, $newFid, $fSubArray);
+                                sync_file_standards_dual($this->db, $newFid, $fSubArray, $fButirArray);
                                 if (!empty($fSubArray)) {
                                     $allDocSubIds = array_merge($allDocSubIds, $fSubArray);
+                                }
+                                if (!empty($fButirArray)) {
+                                    $allDocButirIds = array_merge($allDocButirIds, $fButirArray);
                                 }
                             }
                         }
@@ -1721,12 +1840,17 @@ class AdminProdiController extends Controller {
                 $newStatusReview, $newTahapReview, $deskripsi, $finalCatatanPerbaikan, $id, $this->prodiId
             ]);
 
-            // Sinkronisasi seluruh sub bidang ke dokumen induk
+            // Sinkronisasi seluruh sub bidang & butir standar ke dokumen induk
+            $allDocButirIds = array_values(array_unique(array_filter(array_map('intval', $allDocButirIds))));
+            if (!empty($allDocButirIds)) {
+                $derivedFinal = derive_standards_from_butir_ids($this->db, $allDocButirIds);
+                $allDocSubIds = array_merge($allDocSubIds, $derivedFinal['sub_bidang_ids']);
+            }
             $allDocSubIds = array_values(array_unique(array_filter(array_map('intval', $allDocSubIds))));
             if (empty($allDocSubIds) && !empty($subBidangId)) {
                 $allDocSubIds = [(int)$subBidangId];
             }
-            sync_document_sub_bidang($this->db, (int)$id, $allDocSubIds);
+            sync_document_standards_dual($this->db, (int)$id, $allDocSubIds, $allDocButirIds);
 
             // Jika statusnya adalah perbaikan atas revisi yang diminta, catat ke riwayat revisi dan reviews
             if ($newStatusReview === 'sudah_diperbaiki') {
@@ -1892,15 +2016,19 @@ class AdminProdiController extends Controller {
             $newPLim = $_POST['new_file_page_limit'] ?? [];
             $newCanDl = $_POST['new_file_can_download'] ?? [];
             $newSubs = $_POST['new_file_sub_bidang'] ?? [];
+            $newButirs = $_POST['new_file_butir'] ?? [];
             $sortOrder = 1;
 
             foreach ($uploadedFilesList as $uIdx => $uFile) {
                 $fIsLimVal = isset($newIsLim[$uIdx]) ? (!empty($newIsLim[$uIdx]) ? 1 : 0) : ($isPageLimited ? 1 : 0);
                 $fPLimVal = isset($newPLim[$uIdx]) ? max(1, (int)$newPLim[$uIdx]) : ($isPageLimited ? $publicPageLimit : 1);
                 $fCanDlVal = isset($newCanDl[$uIdx]) ? (!empty($newCanDl[$uIdx]) ? 1 : 0) : $canDownloadPublic;
+                $fButirArray = !empty($newButirs[$uIdx]) && is_array($newButirs[$uIdx])
+                    ? array_values(array_filter(array_map('intval', $newButirs[$uIdx])))
+                    : [];
                 $fSubArray = !empty($newSubs[$uIdx]) && is_array($newSubs[$uIdx])
                     ? array_values(array_filter(array_map('intval', $newSubs[$uIdx])))
-                    : ($subBidangId ? [(int)$subBidangId] : []);
+                    : (!empty($fButirArray) ? [] : ($subBidangId ? [(int)$subBidangId] : []));
                 $fSubsJson = json_encode($fSubArray);
 
                 $stmtInsF->execute([
@@ -1909,20 +2037,28 @@ class AdminProdiController extends Controller {
                     $fIsLimVal, $fPLimVal, $fCanDlVal
                 ]);
                 $newFileId = (int)$this->db->lastInsertId();
-                sync_file_sub_bidang($this->db, $newFileId, $fSubArray);
+                sync_file_standards_dual($this->db, $newFileId, $fSubArray, $fButirArray);
                 if (!empty($fSubArray)) {
                     $allDocSubIds = array_merge($allDocSubIds, $fSubArray);
+                }
+                if (!empty($fButirArray)) {
+                    $allDocButirIds = array_merge($allDocButirIds, $fButirArray);
                 }
             }
         }
 
+        $allDocButirIds = array_values(array_unique(array_filter(array_map('intval', $allDocButirIds))));
+        if (!empty($allDocButirIds)) {
+            $derivedCreateFinal = derive_standards_from_butir_ids($this->db, $allDocButirIds);
+            $allDocSubIds = array_merge($allDocSubIds, $derivedCreateFinal['sub_bidang_ids']);
+        }
         $allDocSubIds = array_values(array_unique(array_filter(array_map('intval', $allDocSubIds))));
         if (empty($allDocSubIds) && !empty($subBidangId)) {
             $allDocSubIds = [(int)$subBidangId];
         }
 
-        // Sinkronisasi seluruh sub bidang ke dokumen induk
-        sync_document_sub_bidang($this->db, $newId, $allDocSubIds);
+        // Sinkronisasi seluruh sub bidang & butir standar ke dokumen induk
+        sync_document_standards_dual($this->db, $newId, $allDocSubIds, $allDocButirIds);
 
         AuditLogger::log('CREATE', 'Dokumen PPEPP', (string)$newId, $namaDokumen, null, [
             'nama' => $namaDokumen,

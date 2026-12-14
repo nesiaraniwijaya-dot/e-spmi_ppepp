@@ -12,12 +12,14 @@ if (!empty($documents)):
     foreach ($documents as $doc): 
         $status = $doc['status_review'] ?? 'belum_direview';
         $hasNotes = !empty($doc['catatan_review']);
+        $adaptive = get_doc_adaptive_standards_and_bidang($doc);
     ?>
         <tr class="review-row"
-            data-title="<?= htmlspecialchars(strtolower($doc['nama_dokumen'])) ?>"
+            data-title="<?= htmlspecialchars(strtolower($doc['nama_dokumen'] . ' ' . $adaptive['standards_text'])) ?>"
             data-nomor="<?= htmlspecialchars(strtolower($doc['nomor_dokumen'] ?? '')) ?>"
             data-uploader="<?= htmlspecialchars(strtolower($doc['uploader_name'] ?? '')) ?>"
             data-siklus="<?= htmlspecialchars(strtolower(trim($doc['siklus'] ?? ''))) ?>"
+            data-bidang-id="<?= htmlspecialchars(implode(',', $adaptive['bidang_ids'])) ?>"
             data-tahun="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
             data-status="<?= $status ?>">
             <td class="text-center text-muted fw-semibold"><?= $no++ ?></td>
@@ -36,17 +38,10 @@ if (!empty($documents)):
                 </div>
             </td>
             <td style="min-width: 0; max-width: 100%; overflow: hidden;">
-                <div class="fw-semibold text-dark mb-1" style="line-height: 1.35; word-break: break-word;">
-                    <?= htmlspecialchars($doc['nama_bidang'] ?: 'Standar Umum') ?>
-                </div>
-                <?php if (!empty($doc['nama_sub_bidang'])): ?>
-                    <div class="d-flex align-items-start gap-1 w-100 mt-1" style="min-width: 0; max-width: 100%;">
-                        <i class="fas fa-turn-up fa-rotate-90 text-primary opacity-60 flex-shrink-0 mt-1" style="font-size: 0.65rem;"></i>
-                        <span class="badge border px-2 py-1 text-start shadow-2xs d-inline-block w-100" 
-                              style="font-size: 0.7rem; font-weight: 500; line-height: 1.35; white-space: normal !important; word-break: break-word; background: #F8FAFC !important; color: #475569 !important; border-color: #E2E8F0 !important; border-radius: 6px;" 
-                              title="<?= htmlspecialchars($doc['nama_sub_bidang']) ?>">
-                            <?= htmlspecialchars($doc['nama_sub_bidang']) ?>
-                        </span>
+                <?= $adaptive['bidang_html'] ?>
+                <?php if (!empty($adaptive['standards_html'])): ?>
+                    <div class="mt-1">
+                        <?= $adaptive['standards_html'] ?>
                     </div>
                 <?php endif; ?>
             </td>
@@ -82,6 +77,7 @@ if (!empty($documents)):
                                                     data-file-ext="<?= htmlspecialchars($fMeta['ext']) ?>"
                                                     data-doc-title="<?= htmlspecialchars($fItem['file_name']) ?>"
                                                     data-doc-narasi="<?= htmlspecialchars($fItem['narasi'] ?? '') ?>"
+                                                    data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($fItem, $doc, true)) ?>"
                                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                     data-public-limit="0"
                                                     data-can-download="1">
@@ -102,7 +98,7 @@ if (!empty($documents)):
                                                         <?php endif; ?>
                                                     </div>
                                                 </div>
-                                                <?= render_sub_standar_badges($fItem['sub_bidang_ids'] ?? null) ?>
+                                                <?= render_item_standar_badges($fItem, $doc, false) ?>
                                                 <?php if (!empty($fItem['narasi'])): ?>
                                                     <div class="small text-muted bg-light p-1.5 rounded border border-light-subtle" style="font-size: 0.72rem; line-height: 1.45; white-space: pre-line; word-break: break-word;">
                                                         <i class="fas fa-quote-left text-primary opacity-50 me-1"></i><?= htmlspecialchars($fItem['narasi']) ?>
@@ -127,6 +123,7 @@ if (!empty($documents)):
                                             data-file-ext="<?= htmlspecialchars($singleMeta['ext']) ?>"
                                             data-doc-title="<?= htmlspecialchars($singleFile['file_name']) ?>"
                                             data-doc-narasi="<?= htmlspecialchars($singleFile['narasi'] ?? '') ?>"
+                                            data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($singleFile, $doc, true)) ?>"
                                             data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                             data-public-limit="0"
                                             data-can-download="1"
@@ -140,7 +137,7 @@ if (!empty($documents)):
                                         </span>
                                     <?php endif; ?>
                                 </div>
-                                <?= render_sub_standar_badges($singleFile['sub_bidang_ids'] ?? null) ?>
+                                <?= render_item_standar_badges($singleFile, $doc, false) ?>
                                 <?php if (!empty($singleFile['narasi'])): ?>
                                     <div class="text-muted fst-italic text-truncate" style="max-width: 180px; font-size: 0.68rem;" title="<?= htmlspecialchars($singleFile['narasi']) ?>">
                                         <i class="fas fa-comment-dots text-danger me-0.5"></i> <?= htmlspecialchars($singleFile['narasi']) ?>
@@ -180,7 +177,7 @@ if (!empty($documents)):
                                                         <i class="fas fa-arrow-up-right-from-square text-muted" style="background: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD; font-size: 0.65rem; font-weight: 600;"></i>
                                                     </div>
                                                 </div>
-                                                <?= render_sub_standar_badges($linkObj['sub_bidang_ids'] ?? null) ?>
+                                                <?= render_item_standar_badges($linkObj, $doc, false) ?>
                                                 <?php if (!empty($gNarasi)): ?>
                                                     <div class="small text-muted bg-light p-1.5 rounded border border-light-subtle" style="font-size: 0.72rem; line-height: 1.45; white-space: pre-line; word-break: break-word;">
                                                         <i class="fas fa-quote-left text-primary opacity-50 me-1"></i><?= htmlspecialchars($gNarasi) ?>
@@ -207,7 +204,7 @@ if (!empty($documents)):
                                         </span>
                                     <?php endif; ?>
                                 </div>
-                                <?= render_sub_standar_badges($singleLink['sub_bidang_ids'] ?? null) ?>
+                                <?= render_item_standar_badges($singleLink, $doc, false) ?>
                                 <?php if (!empty($singleLink['narasi'])): ?>
                                     <div class="text-muted fst-italic text-truncate" style="max-width: 180px; font-size: 0.68rem;" title="<?= htmlspecialchars($singleLink['narasi']) ?>">
                                         <i class="fas fa-comment-dots text-primary me-0.5"></i> <?= htmlspecialchars($singleLink['narasi']) ?>
@@ -262,7 +259,7 @@ if (!empty($documents)):
                             'name' => $f['file_name'] ?? 'Berkas ' . ($fIdx + 1),
                             'url' => base_url($f['file_path']),
                             'narasi' => $f['narasi'] ?? '',
-                            'standar' => render_sub_standar_badges($f['sub_bidang_ids'] ?? null),
+                            'standar' => render_item_standar_badges($f, $doc, true),
                             'size' => $f['file_size'] ?? ''
                         ];
                     }
@@ -294,7 +291,7 @@ if (!empty($documents)):
                             'name' => !empty($l['narasi']) ? $l['narasi'] : ('Tautan GDrive ' . ($lIdx + 1)),
                             'url' => $l['url'],
                             'narasi' => $l['narasi'] ?? '',
-                            'standar' => render_sub_standar_badges($l['sub_bidang_ids'] ?? null),
+                            'standar' => render_item_standar_badges($l, $doc, true),
                             'size' => ''
                         ];
                     }
@@ -308,7 +305,7 @@ if (!empty($documents)):
                 $previewLinkUrl = $firstLink ? htmlspecialchars($firstLink['url'], ENT_QUOTES) : '';
                 $previewDocTitle = $firstFile ? $firstFile['file_name'] : ($firstLink ? $doc['nama_dokumen'] : $doc['nama_dokumen']);
                 $previewNarasi = $firstFile ? ($firstFile['narasi'] ?? '') : ($firstLink ? ($firstLink['narasi'] ?? '') : '');
-                $previewStandar = render_sub_standar_badges($firstFile ? ($firstFile['sub_bidang_ids'] ?? null) : ($firstLink ? ($firstLink['sub_bidang_ids'] ?? null) : null));
+                $previewStandar = render_item_standar_badges($firstFile ?: ($firstLink ?: []), $doc, true);
                 ?>
                 <div class="d-flex flex-column gap-1.5 align-items-center justify-content-center">
                     <?php if (Auth::canActionLpmMenu('review_dokumen') && $status !== 'sesuai'): ?>
@@ -587,9 +584,9 @@ if (!empty($documents)):
                             </div>
                             <div class="col-md-6">
                                 <span class="small text-muted d-block mb-1">Bidang & Standar:</span>
-                                <div class="fw-semibold text-dark"><?= htmlspecialchars($doc['nama_bidang'] ?? 'Standar Mutu') ?></div>
-                                <?php if (!empty($doc['nama_sub_bidang'])): ?>
-                                    <div class="small text-muted"><?= htmlspecialchars($doc['nama_sub_bidang']) ?></div>
+                                <div class="mb-1"><?= $adaptive['bidang_html'] ?></div>
+                                <?php if (!empty($adaptive['standards_html'])): ?>
+                                    <div><?= $adaptive['standards_html'] ?></div>
                                 <?php endif; ?>
                             </div>
                             <div class="col-md-6">
@@ -661,7 +658,7 @@ if (!empty($documents)):
                                 </div>
                                 <div class="d-flex flex-column gap-3">
                                     <?php foreach ($files as $fIdx => $f): 
-                                        $subBadgesHtml = render_sub_standar_badges($f['sub_bidang_ids'] ?? null);
+                                        $subBadgesHtml = render_item_standar_badges($f, $doc, true);
                                         $fMeta = get_portal_file_meta($f['file_path'] ?? '', $f['file_extension'] ?? '', $f['file_category'] ?? '');
                                     ?>
                                         <div class="card border rounded-3 p-3.5 bg-white shadow-2xs">
@@ -739,7 +736,7 @@ if (!empty($documents)):
                                 </div>
                                 <div class="d-flex flex-column gap-3">
                                     <?php foreach ($gdriveLinks as $lIdx => $l): 
-                                        $subBadgesHtml = render_sub_standar_badges($l['sub_bidang_ids'] ?? null);
+                                        $subBadgesHtml = render_item_standar_badges($l, $doc, true);
                                     ?>
                                         <div class="card border rounded-3 p-3.5 bg-white shadow-2xs">
                                             <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">

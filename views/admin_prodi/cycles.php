@@ -159,7 +159,7 @@ $bidangList = $bidangList ?? [];
             <div class="col-lg-3 col-md-6 col-sm-6">
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-light text-muted border-end-0"><i class="far fa-calendar-alt"></i></span>
-                    <select class="form-select form-select-sm border-start-0 ps-1" id="filterTahunAkademik" onchange="applyAllCycleFilters()">
+                    <select class="form-select form-select-sm border-start-0 ps-1" id="filterTahunAkademik" onchange="if (typeof window.syncStandarFilterByTahun === 'function') window.syncStandarFilterByTahun(this.value, document.getElementById('filterBidang')); applyAllCycleFilters()">
                         <option value="">Semua Tahun Akademik</option>
                         <?php foreach ($distinctTahun as $ta): ?>
                             <option value="<?= htmlspecialchars($ta) ?>">TA <?= htmlspecialchars($ta) ?></option>
@@ -173,10 +173,7 @@ $bidangList = $bidangList ?? [];
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-light text-muted border-end-0"><i class="fas fa-layer-group"></i></span>
                     <select class="form-select form-select-sm border-start-0 ps-1" id="filterBidang" onchange="applyAllCycleFilters()">
-                        <option value="">Semua Bidang Standar</option>
-                        <?php foreach ($bidangList as $b): ?>
-                            <option value="<?= $b['id'] ?>"><?= htmlspecialchars($b['nama_bidang']) ?></option>
-                        <?php endforeach; ?>
+                        <?= render_bidang_filter_options($bidangList ?? [], '', '', 'Semua Bidang / Standar') ?>
                     </select>
                 </div>
             </div>

@@ -79,17 +79,22 @@ $siklusMeta = $siklusBadges[$siklusKey] ?? ['label' => strtoupper($doc['siklus']
                             </div>
                         </div>
 
+                        <?php $adaptiveDetail = get_doc_adaptive_standards_and_bidang(array_merge($doc, ['files' => $files])); ?>
                         <div class="col-sm-6">
-                            <div class="text-muted small mb-1" style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px;">Bidang Standar Mutu</div>
+                            <div class="text-muted small mb-1" style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px;"><?= $adaptiveDetail['is_new_scheme'] ? 'Standar Utama (2026+)' : 'Bidang Standar Mutu' ?></div>
                             <div class="fw-semibold text-dark-blue" style="font-size: 0.88rem;">
-                                <i class="fas fa-folder text-warning me-1"></i> <?= htmlspecialchars($doc['nama_bidang'] ?? 'Standar Mutu') ?>
+                                <?= $adaptiveDetail['bidang_html'] ?>
                             </div>
                         </div>
-                        <div class="col-sm-6">
-                            <div class="text-muted small mb-1" style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px;">Sub-Standar Terkait</div>
-                            <div class="fw-medium text-dark" style="font-size: 0.85rem;">
-                                <?= htmlspecialchars($doc['nama_sub_bidang'] ?? '-') ?>
-                            </div>
+                        <div class="col-12">
+                            <div class="text-muted small mb-1" style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px;"><?= $adaptiveDetail['is_new_scheme'] ? 'Nomor &amp; Pernyataan Standar Terkait' : 'Sub-Standar Terkait' ?></div>
+                            <?php if (!empty($adaptiveDetail['butir_ids'])): ?>
+                                <div class="d-flex flex-column gap-1.5"><?= render_butir_standar_badges($adaptiveDetail['butir_ids'], null, true) ?></div>
+                            <?php else: ?>
+                                <div class="fw-medium text-dark" style="font-size: 0.85rem;">
+                                    <?= htmlspecialchars($doc['nama_sub_bidang'] ?? '-') ?>
+                                </div>
+                            <?php endif; ?>
                         </div>
 
                         <div class="col-sm-6">
@@ -206,6 +211,7 @@ $siklusMeta = $siklusBadges[$siklusKey] ?? ['label' => strtoupper($doc['siklus']
                                                         data-pdf-url="<?= $fileUrl ?>" 
                                                         data-doc-title="<?= htmlspecialchars($f['file_name'], ENT_QUOTES) ?>" 
                                                         data-doc-narasi="<?= htmlspecialchars($f['narasi'] ?? '', ENT_QUOTES) ?>" 
+                                                        data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($f, $doc, true), ENT_QUOTES) ?>"
                                                         data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '', ENT_QUOTES) ?>" 
                                                         data-public-limit="0" 
                                                         data-can-download="1"
@@ -223,6 +229,7 @@ $siklusMeta = $siklusBadges[$siklusKey] ?? ['label' => strtoupper($doc['siklus']
                                                         data-link-url="<?= htmlspecialchars($fileUrl, ENT_QUOTES) ?>"
                                                         data-doc-title="<?= htmlspecialchars($f['file_name'], ENT_QUOTES) ?>"
                                                         data-doc-narasi="<?= htmlspecialchars($f['narasi'] ?? '', ENT_QUOTES) ?>"
+                                                        data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($f, $doc, true), ENT_QUOTES) ?>"
                                                         data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '', ENT_QUOTES) ?>"
                                                         data-public-limit="0"
                                                         data-can-access="1"
@@ -236,6 +243,10 @@ $siklusMeta = $siklusBadges[$siklusKey] ?? ['label' => strtoupper($doc['siklus']
                                             <?php endif; ?>
                                         </div>
                                     </div>
+
+                                    <?php $fStdBadges = render_item_standar_badges($f, $doc, true); if ($fStdBadges !== ''): ?>
+                                        <div class="mt-2.5 d-flex flex-column gap-1"><?= $fStdBadges ?></div>
+                                    <?php endif; ?>
 
                                     <?php if (!empty($f['narasi'])): ?>
                                         <div class="mt-2.5 p-2.5 px-3 rounded-3 bg-light border-start border-3 border-primary" style="background-color: #F8FAFC !important;">

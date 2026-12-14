@@ -277,8 +277,10 @@ class GpmController extends Controller {
     public function documents(): void {
         $unitFilter   = trim($_GET['unit'] ?? 'all');
         $siklusFilter = trim($_GET['siklus'] ?? '');
-        $bidangFilter = !empty($_GET['bidang_id']) ? (int)$_GET['bidang_id'] : 0;
-        $statusFilter = trim($_GET['status_review'] ?? '');
+        $bidangFilter    = !empty($_GET['bidang_id']) ? (int)$_GET['bidang_id'] : 0;
+        $subBidangFilter = !empty($_GET['sub_bidang_id']) ? (int)$_GET['sub_bidang_id'] : 0;
+        $butirFilter     = !empty($_GET['butir_id']) ? (int)$_GET['butir_id'] : 0;
+        $statusFilter    = trim($_GET['status_review'] ?? '');
         $tahunFilter  = trim($_GET['tahun_akademik'] ?? '');
         $search       = trim($_GET['search'] ?? $_GET['q'] ?? '');
         $perPage      = !empty($_GET['per_page']) ? (int)$_GET['per_page'] : 50;
@@ -307,9 +309,12 @@ class GpmController extends Controller {
             $baseParams[] = $this->fakultasId;
         }
 
-        if ($bidangFilter) {
-            $baseWhere[] = "d.bidang_id = ?";
-            $baseParams[] = $bidangFilter;
+        if ($bidangFilter || $subBidangFilter > 0 || $butirFilter > 0) {
+            $stdFlt = build_adaptive_standard_filter_sql('d', $bidangFilter, $subBidangFilter, $butirFilter);
+            foreach ($stdFlt['clauses'] as $cl) {
+                $baseWhere[] = $cl;
+            }
+            $baseParams = array_merge($baseParams, $stdFlt['params']);
         }
 
         if ($statusFilter) {
@@ -430,8 +435,13 @@ class GpmController extends Controller {
             exit;
         }
 
-        // Ambil daftar bidang untuk dropdown filter
-        $bidangList = $this->db->query("SELECT * FROM bidang_standar WHERE is_active = 1 ORDER BY id ASC")->fetchAll();
+        // Ambil daftar bidang/standar untuk dropdown filter
+        $bidangList = $this->db->query("
+            SELECT *, COALESCE(versi_skema, 'legacy') AS versi_skema FROM bidang_standar
+            WHERE is_active = 1
+              AND (scope = 'universitas' OR (scope = 'fakultas' AND fakultas_id = {$this->fakultasId}) OR scope = 'prodi')
+            ORDER BY COALESCE(versi_skema, 'legacy') DESC, id ASC
+        ")->fetchAll();
 
         // Hitung dokumen notifikasi aksi dalam lingkup GPM
         $scopeWhereSimple = "( fakultas_id = {$this->fakultasId} OR prodi_id IN ({$prodiIdPlaceholder}) )";
@@ -1124,13 +1134,37 @@ class GpmController extends Controller {
                 sb.bidang_id ASC, sb.kode_sub_bidang ASC, sb.id ASC
         ")->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
-        // Hitung statistik & group sub bidang ke masing-masing bidang induk
+        // Hitung statistik & group sub bidang ke masing-masing bidang induk + muat butir 2026+
+        $butirRows = $this->db->query("
+            SELECT bt.*, f.nama_fakultas, p.nama_prodi, p.jenjang,
+                   COUNT(DISTINCT CASE WHEN d.id IS NOT NULL THEN d.id END) AS total_dokumen
+            FROM standar_butir_items bt
+            LEFT JOIN fakultas f ON bt.fakultas_id = f.id
+            LEFT JOIN prodis p ON bt.prodi_id = p.id
+            LEFT JOIN ppepp_document_butir db ON bt.id = db.butir_id
+            LEFT JOIN ppepp_documents d ON db.document_id = d.id AND d.deleted_at IS NULL AND d.status_review != 'draft'
+                 AND (d.fakultas_id = {$this->fakultasId} OR d.prodi_id IN ({$prodiIdPlaceholder}))
+            WHERE (
+                bt.scope = 'universitas'
+                OR (bt.scope = 'fakultas' AND bt.fakultas_id = {$this->fakultasId})
+                OR (bt.scope = 'prodi' AND bt.prodi_id IN ({$prodiIdPlaceholder}))
+            )
+            GROUP BY bt.id
+            ORDER BY bt.bidang_id ASC, bt.sub_bidang_id ASC, bt.sort_order ASC, bt.id ASC
+        ")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $butirBySub = [];
+        foreach ($butirRows as $bt) {
+            $butirBySub[(int)$bt['sub_bidang_id']][] = $bt;
+        }
+
         $subByBidang = [];
         $statBidangFakultas = 0;
         $statStandarFakultas = 0;
         $statStandarProdi = 0;
 
         foreach ($subBidangList as $sb) {
+            $sb['butir_items'] = $butirBySub[(int)$sb['id']] ?? [];
+            $sb['total_butir'] = count($sb['butir_items']);
             $subByBidang[$sb['bidang_id']][] = $sb;
             if (($sb['scope'] ?? '') === 'fakultas') $statStandarFakultas++;
             elseif (($sb['scope'] ?? '') === 'prodi') $statStandarProdi++;
@@ -1139,16 +1173,18 @@ class GpmController extends Controller {
         foreach ($bidangList as &$b) {
             $b['sub_bidang'] = $subByBidang[$b['id']] ?? [];
             $b['total_sub'] = count($b['sub_bidang']);
+            $b['total_butir'] = array_sum(array_map(fn($s) => (int)($s['total_butir'] ?? 0), $b['sub_bidang']));
             if (($b['scope'] ?? '') === 'fakultas') $statBidangFakultas++;
         }
         unset($b);
 
         $this->render('gpm/master_standar', [
-            'pageTitle'           => 'Master Bidang & Standar Mutu | GPM ' . $this->fakultas['nama_fakultas'],
+            'pageTitle'           => 'Master Standar & Bidang Mutu | GPM ' . $this->fakultas['nama_fakultas'],
             'fakultas'            => $this->fakultas,
             'prodisList'          => $this->prodisList,
             'bidangList'          => $bidangList,
             'subBidangList'       => $subBidangList,
+            'activeTab'           => ($_GET['tab'] ?? '2026') === 'legacy' ? 'legacy' : '2026',
             'statBidangFakultas'  => $statBidangFakultas,
             'statStandarFakultas' => $statStandarFakultas,
             'statStandarProdi'    => $statStandarProdi
@@ -1165,6 +1201,7 @@ class GpmController extends Controller {
         $deskripsi = trim($_POST['deskripsi'] ?? '');
         $scope = trim($_POST['scope'] ?? 'fakultas');
         $prodiId = !empty($_POST['prodi_id']) ? (int)$_POST['prodi_id'] : null;
+        $versiSkema = (($_POST['versi_skema'] ?? '') === '2026') ? '2026' : 'legacy';
         $isActive = isset($_POST['is_active']) ? (int)$_POST['is_active'] : 1;
 
         if ($namaBidang === '') {
@@ -1213,14 +1250,14 @@ class GpmController extends Controller {
             Auth::setFlash('success', "Bidang Standar \"{$namaBidang}\" berhasil diperbarui.");
         } else {
             $stmt = $this->db->prepare("
-                INSERT INTO bidang_standar (kode_bidang, nama_bidang, deskripsi, scope, fakultas_id, prodi_id, created_by_role, is_active, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'gpm', ?, NOW(), NOW())
+                INSERT INTO bidang_standar (kode_bidang, nama_bidang, deskripsi, scope, fakultas_id, prodi_id, created_by_role, is_active, versi_skema, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'gpm', ?, ?, NOW(), NOW())
             ");
-            $stmt->execute([$kodeBidang, $namaBidang, $deskripsi, $scope, $this->fakultasId, $prodiId, $isActive]);
-            Auth::setFlash('success', "Bidang Standar baru \"{$namaBidang}\" berhasil ditambahkan.");
+            $stmt->execute([$kodeBidang, $namaBidang, $deskripsi, $scope, $this->fakultasId, $prodiId, $isActive, $versiSkema]);
+            Auth::setFlash('success', "Standar / Bidang baru \"{$namaBidang}\" berhasil ditambahkan.");
         }
 
-        redirect('gpm/master-standar');
+        redirect('gpm/master-standar?tab=' . ($existing['versi_skema'] ?? $versiSkema));
     }
 
     /**
@@ -1263,6 +1300,7 @@ class GpmController extends Controller {
         $deskripsi = trim($_POST['deskripsi'] ?? '');
         $scope = trim($_POST['scope'] ?? 'fakultas');
         $prodiId = !empty($_POST['prodi_id']) ? (int)$_POST['prodi_id'] : null;
+        $versiSkema = (($_POST['versi_skema'] ?? '') === '2026') ? '2026' : 'legacy';
         $isActive = isset($_POST['is_active']) ? (int)$_POST['is_active'] : 1;
 
         if ($namaSubBidang === '' || $bidangId <= 0) {
@@ -1324,14 +1362,14 @@ class GpmController extends Controller {
             Auth::setFlash('success', "Standar Mutu \"{$namaSubBidang}\" berhasil diperbarui.");
         } else {
             $stmt = $this->db->prepare("
-                INSERT INTO sub_bidang_standar (bidang_id, kode_sub_bidang, nama_sub_bidang, deskripsi, scope, fakultas_id, prodi_id, created_by_role, is_active, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'gpm', ?, NOW(), NOW())
+                INSERT INTO sub_bidang_standar (bidang_id, kode_sub_bidang, nama_sub_bidang, deskripsi, scope, fakultas_id, prodi_id, created_by_role, is_active, versi_skema, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'gpm', ?, ?, NOW(), NOW())
             ");
-            $stmt->execute([$bidangId, $kodeSubBidang, $namaSubBidang, $deskripsi, $scope, $this->fakultasId, $prodiId, $isActive]);
+            $stmt->execute([$bidangId, $kodeSubBidang, $namaSubBidang, $deskripsi, $scope, $this->fakultasId, $prodiId, $isActive, $bCheck['versi_skema'] ?? 'legacy']);
             Auth::setFlash('success', "Standar Mutu baru \"{$namaSubBidang}\" berhasil ditambahkan.");
         }
 
-        redirect('gpm/master-standar');
+        redirect('gpm/master-standar?tab=' . ($bCheck['versi_skema'] ?? 'legacy') . '#bidang-' . $bidangId);
     }
 
     /**
@@ -1360,7 +1398,109 @@ class GpmController extends Controller {
             Auth::setFlash('success', "Standar Mutu \"{$existing['nama_sub_bidang']}\" berhasil dihapus.");
         }
 
-        redirect('gpm/master-standar');
+        redirect('gpm/master-standar?tab=' . ($existing['versi_skema'] ?? 'legacy'));
+    }
+
+    /**
+     * Tambah / Edit Butir Standar 2026/2027+ Khusus Fakultas / Prodi oleh GPM
+     */
+    public function saveButir(): void {
+        $id = !empty($_POST['id']) ? (int)$_POST['id'] : null;
+        $subBidangId = (int)($_POST['sub_bidang_id'] ?? 0);
+        $namaTopik = trim($_POST['nama_topik'] ?? '');
+        $nomor = trim($_POST['nomor_standar'] ?? '');
+        $pernyataan = trim($_POST['pernyataan_standar'] ?? '');
+        $indikator = trim($_POST['indikator'] ?? '');
+        $pasal = trim($_POST['referensi_pasal'] ?? '');
+        $scope = trim($_POST['scope'] ?? 'fakultas');
+        $prodiId = !empty($_POST['prodi_id']) ? (int)$_POST['prodi_id'] : null;
+        $isActive = isset($_POST['is_active']) ? (int)$_POST['is_active'] : 1;
+
+        if ($subBidangId <= 0 || $nomor === '' || $pernyataan === '') {
+            Auth::setFlash('danger', 'Kelompok Standar, Nomor Standar, dan Pernyataan Standar wajib diisi.');
+            redirect('gpm/master-standar?tab=2026');
+            return;
+        }
+        if (!in_array($scope, ['fakultas', 'prodi'], true)) $scope = 'fakultas';
+        $prodiIds = array_column($this->prodisList, 'id');
+        if ($scope === 'prodi' && !in_array($prodiId, $prodiIds)) {
+            Auth::setFlash('danger', 'Program Studi yang dipilih tidak valid.');
+            redirect('gpm/master-standar?tab=2026');
+            return;
+        }
+        if ($scope === 'fakultas') $prodiId = null;
+
+        $prodiIdPlaceholder = !empty($prodiIds) ? implode(',', array_map('intval', $prodiIds)) : '0';
+        $sbCheck = $this->db->query("
+            SELECT id, bidang_id FROM sub_bidang_standar
+            WHERE id = {$subBidangId}
+              AND (scope = 'universitas' OR (scope = 'fakultas' AND fakultas_id = {$this->fakultasId}) OR (scope = 'prodi' AND prodi_id IN ({$prodiIdPlaceholder})))
+        ")->fetch(PDO::FETCH_ASSOC);
+
+        if (!$sbCheck) {
+            Auth::setFlash('danger', 'Kelompok Standar tidak valid atau berada di luar wewenang Anda.');
+            redirect('gpm/master-standar?tab=2026');
+            return;
+        }
+        $bidangId = (int)$sbCheck['bidang_id'];
+
+        if ($id) {
+            $stmtCheck = $this->db->prepare("SELECT * FROM standar_butir_items WHERE id = ?");
+            $stmtCheck->execute([$id]);
+            $existing = $stmtCheck->fetch(PDO::FETCH_ASSOC);
+            if (!$existing || $existing['scope'] === 'universitas' || (int)$existing['fakultas_id'] !== $this->fakultasId) {
+                Auth::setFlash('danger', 'Akses ditolak: Anda tidak dapat mengubah butir standar baku Universitas atau milik Fakultas lain.');
+                redirect('gpm/master-standar?tab=2026');
+                return;
+            }
+            $stmt = $this->db->prepare("
+                UPDATE standar_butir_items
+                SET bidang_id = ?, sub_bidang_id = ?, nama_topik = ?, nomor_standar = ?, pernyataan_standar = ?, indikator = ?, referensi_pasal = ?, scope = ?, prodi_id = ?, is_active = ?, updated_at = NOW()
+                WHERE id = ? AND fakultas_id = ?
+            ");
+            $stmt->execute([$bidangId, $subBidangId, $namaTopik, $nomor, $pernyataan, $indikator, $pasal, $scope, $prodiId, $isActive, $id, $this->fakultasId]);
+            Auth::setFlash('success', "Butir Standar Tambahan No. {$nomor} berhasil diperbarui.");
+        } else {
+            $stmtMax = $this->db->prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM standar_butir_items WHERE bidang_id = ?");
+            $stmtMax->execute([$bidangId]);
+            $nextSort = (int)$stmtMax->fetchColumn();
+            $stmt = $this->db->prepare("
+                INSERT INTO standar_butir_items (bidang_id, sub_bidang_id, nama_topik, nomor_standar, pernyataan_standar, indikator, referensi_pasal, scope, fakultas_id, prodi_id, created_by_role, sort_order, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'gpm', ?, ?)
+            ");
+            $stmt->execute([$bidangId, $subBidangId, $namaTopik, $nomor, $pernyataan, $indikator, $pasal, $scope, $this->fakultasId, $prodiId, $nextSort, $isActive]);
+            Auth::setFlash('success', "Butir Standar Tambahan No. {$nomor} berhasil ditambahkan.");
+        }
+
+        redirect('gpm/master-standar?tab=2026#bidang-' . $bidangId);
+    }
+
+    /**
+     * Hapus Butir Standar Tambahan oleh GPM
+     */
+    public function deleteButir(string $id): void {
+        $butirId = (int)$id;
+        $stmtCheck = $this->db->prepare("SELECT * FROM standar_butir_items WHERE id = ?");
+        $stmtCheck->execute([$butirId]);
+        $existing = $stmtCheck->fetch(PDO::FETCH_ASSOC);
+        if (!$existing || $existing['scope'] === 'universitas' || (int)$existing['fakultas_id'] !== $this->fakultasId) {
+            Auth::setFlash('danger', 'Akses ditolak: Anda tidak dapat menghapus butir standar Universitas atau milik Fakultas lain.');
+            redirect('gpm/master-standar?tab=2026');
+            return;
+        }
+        $countDocs = (int)$this->db->query("
+            SELECT COUNT(*) FROM ppepp_document_butir db
+            JOIN ppepp_documents d ON db.document_id = d.id
+            WHERE db.butir_id = {$butirId} AND d.deleted_at IS NULL
+        ")->fetchColumn();
+        if ($countDocs > 0) {
+            $this->db->prepare("UPDATE standar_butir_items SET is_active = 0 WHERE id = ?")->execute([$butirId]);
+            Auth::setFlash('warning', "Butir Standar No. {$existing['nomor_standar']} dinonaktifkan karena sudah tertaut dengan {$countDocs} dokumen aktif.");
+        } else {
+            $this->db->prepare("DELETE FROM standar_butir_items WHERE id = ?")->execute([$butirId]);
+            Auth::setFlash('success', "Butir Standar No. {$existing['nomor_standar']} berhasil dihapus.");
+        }
+        redirect('gpm/master-standar?tab=2026#bidang-' . (int)$existing['bidang_id']);
     }
 
     /**

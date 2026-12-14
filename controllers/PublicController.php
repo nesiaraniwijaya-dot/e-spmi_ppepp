@@ -157,10 +157,10 @@ class PublicController extends Controller {
         // Fetch All Active Bidang Standar for Filtering (Scoped to University + This Faculty/Prodi)
         $fakId = (int)($prodi['fakultas_id'] ?? 0);
         $bidangList = $this->db->query("
-            SELECT * FROM bidang_standar 
+            SELECT *, COALESCE(versi_skema, 'legacy') AS versi_skema FROM bidang_standar 
             WHERE is_active = 1 
               AND (scope = 'universitas' OR (scope = 'fakultas' AND fakultas_id = {$fakId}) OR (scope = 'prodi' AND prodi_id = {$prodiId}))
-            ORDER BY id ASC
+            ORDER BY COALESCE(versi_skema, 'legacy') DESC, id ASC
         ")->fetchAll();
 
         // Fetch All Active Documents for this prodi (Excluding soft deleted, only approved by LPM)
@@ -259,10 +259,10 @@ class PublicController extends Controller {
 
         // Fetch All Active Bidang Standar for Filtering (Scoped to University + This Faculty)
         $bidangList = $this->db->query("
-            SELECT * FROM bidang_standar 
+            SELECT *, COALESCE(versi_skema, 'legacy') AS versi_skema FROM bidang_standar 
             WHERE is_active = 1 
               AND (scope = 'universitas' OR (scope = 'fakultas' AND fakultas_id = {$fId}))
-            ORDER BY id ASC
+            ORDER BY COALESCE(versi_skema, 'legacy') DESC, id ASC
         ")->fetchAll();
 
         // Fetch All Active Faculty Documents (level = 'fakultas', only approved by LPM)
@@ -331,7 +331,7 @@ class PublicController extends Controller {
      * 4. Halaman Repositori Dokumen Mutu Keseluruhan (Paginated per 50 dokumen)
      */
     public function allDocuments(): void {
-        $bidangList = $this->db->query("SELECT * FROM bidang_standar WHERE is_active = 1 ORDER BY id ASC")->fetchAll();
+        $bidangList = $this->db->query("SELECT *, COALESCE(versi_skema, 'legacy') AS versi_skema FROM bidang_standar WHERE is_active = 1 ORDER BY COALESCE(versi_skema, 'legacy') DESC, id ASC")->fetchAll();
         $fakultasList = $this->db->query("SELECT id, nama_fakultas, kode_fakultas FROM fakultas ORDER BY nama_fakultas ASC")->fetchAll();
         $prodiList = $this->db->query("SELECT id, nama_prodi, jenjang, fakultas_id FROM prodis ORDER BY nama_prodi ASC")->fetchAll();
 
@@ -345,6 +345,8 @@ class PublicController extends Controller {
         $fakultas = isset($_GET['fakultas']) ? trim($_GET['fakultas']) : '';
         $prodi = isset($_GET['prodi']) ? (int)$_GET['prodi'] : 0;
         $bidang = isset($_GET['bidang']) ? (int)$_GET['bidang'] : 0;
+        $subBidang = isset($_GET['sub_bidang']) ? (int)$_GET['sub_bidang'] : 0;
+        $butir = isset($_GET['butir']) ? (int)$_GET['butir'] : 0;
         $tahun = isset($_GET['tahun']) ? trim($_GET['tahun']) : '';
 
         // Default pagination: 50 dokumen per page (sesuai request user)
@@ -384,10 +386,13 @@ class PublicController extends Controller {
             $baseParams[':prodi'] = $prodi;
         }
 
-        // Filter Bidang
-        if (!empty($bidang)) {
-            $baseWhere[] = "d.bidang_id = :bidang";
-            $baseParams[':bidang'] = $bidang;
+        // Filter Bidang / Standar / Kelompok / Butir (adaptif multi-standar)
+        if ($bidang > 0 || $subBidang > 0 || $butir > 0) {
+            $stdFlt = build_adaptive_standard_filter_sql('d', $bidang, $subBidang, $butir, true, 'pub');
+            foreach ($stdFlt['clauses'] as $cl) {
+                $baseWhere[] = $cl;
+            }
+            $baseParams = array_merge($baseParams, $stdFlt['params']);
         }
 
         // Filter Tahun Akademik (Periode)
@@ -598,7 +603,7 @@ class PublicController extends Controller {
                 'name' => $f['file_name'] ?? ('Berkas ' . ($fIdx + 1)),
                 'url' => base_url($f['file_path'] ?? ''),
                 'narasi' => $f['narasi'] ?? '',
-                'standar' => render_sub_standar_badges($f['sub_bidang_ids'] ?? null),
+                'standar' => render_item_standar_badges($f, $doc, true),
                 'size' => $f['file_size'] ?? '',
                 'public_limit' => $fLim,
                 'can_download' => $fDl,
@@ -616,7 +621,7 @@ class PublicController extends Controller {
                 'name' => $firstFile['file_name'] ?? $doc['nama_dokumen'],
                 'url' => base_url($firstFile['file_path']),
                 'narasi' => '',
-                'standar' => render_sub_standar_badges($firstFile['sub_bidang_ids'] ?? null),
+                'standar' => render_item_standar_badges($firstFile, $doc, true),
                 'size' => $firstFile['file_size'] ?? '',
                 'public_limit' => $isUnikaUser ? 0 : (int)($doc['public_page_limit'] ?? 1),
                 'can_download' => $isUnikaUser ? 1 : (int)($doc['can_download_public'] ?? 0),
@@ -634,7 +639,7 @@ class PublicController extends Controller {
                 'name' => !empty($l['label']) ? $l['label'] : (!empty($l['narasi']) ? $l['narasi'] : ('Tautan GDrive ' . ($lIdx + 1))),
                 'url' => $l['url'],
                 'narasi' => $l['narasi'] ?? '',
-                'standar' => render_sub_standar_badges($l['sub_bidang_ids'] ?? null),
+                'standar' => render_item_standar_badges($l, $doc, true),
                 'size' => '',
                 'can_access' => ($isUnikaUser || $lDl === 1) ? 1 : 0,
                 'can_download' => $lDl,
@@ -663,7 +668,7 @@ class PublicController extends Controller {
                 'file_path' => ($firstFile && !empty($firstFile['file_path'])) ? base_url($firstFile['file_path']) : '',
                 'file_name' => $firstFile ? ($firstFile['file_name'] ?? $doc['nama_dokumen']) : $doc['nama_dokumen'],
                 'narasi' => $firstFile ? ($firstFile['narasi'] ?? '') : ($firstLink['narasi'] ?? ''),
-                'standar_html' => render_sub_standar_badges($firstFile ? ($firstFile['sub_bidang_ids'] ?? null) : ($firstLink['sub_bidang_ids'] ?? null)),
+                'standar_html' => render_item_standar_badges($firstFile ?: ($firstLink ?: []), $doc, true),
                 'public_limit' => $firstLimit,
                 'can_download' => $firstCanDl,
                 'file_type' => $meta['type'],
