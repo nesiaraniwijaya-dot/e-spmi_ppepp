@@ -1912,6 +1912,87 @@ if (!function_exists('is_allowed_upload_extension')) {
     }
 }
 
+if (!function_exists('validate_uploaded_file_candidate')) {
+    /**
+     * Validasi berkas unggahan (nama file, ekstensi, dan integritas header biner untuk file Office).
+     * Menolak berkas kunci sementara MS Office (~$*), LibreOffice (.~lock.*), berkas sistem sampah,
+     * serta berkas OOXML rusak berukuran kecil yang bukan arsip ZIP ('PK').
+     *
+     * @return array{allowed: bool, ext: string, reason: string}
+     */
+    function validate_uploaded_file_candidate(string $origName, string $tmpPath = '', ?string $rawBinary = null): array {
+        $baseName = basename(str_replace('\\', '/', trim($origName)));
+        $lowerName = strtolower($baseName);
+        $ext = strtolower(pathinfo($baseName, PATHINFO_EXTENSION));
+
+        if ($baseName === '') {
+            return ['allowed' => false, 'ext' => '', 'reason' => 'Nama berkas unggahan tidak valid atau kosong.'];
+        }
+
+        if (strpos($baseName, '~$') === 0 || strpos($lowerName, '.~lock.') === 0) {
+            return [
+                'allowed' => false,
+                'ext' => $ext,
+                'reason' => "Berkas \"{$baseName}\" adalah file kunci sementara MS Office/LibreOffice dan bukan dokumen asli."
+            ];
+        }
+
+        if (in_array($lowerName, ['thumbs.db', '.ds_store', 'desktop.ini', '__macosx'], true)) {
+            return [
+                'allowed' => false,
+                'ext' => $ext,
+                'reason' => "Berkas \"{$baseName}\" adalah file sistem sementara dan tidak dapat diunggah."
+            ];
+        }
+
+        $tempExts = ['tmp', 'temp', 'bak', 'crdownload', 'part', 'swp', 'lnk'];
+        if (in_array($ext, $tempExts, true)) {
+            return [
+                'allowed' => false,
+                'ext' => $ext,
+                'reason' => "Ekstensi \".{$ext}\" pada \"{$baseName}\" merupakan berkas sementara dan tidak diizinkan."
+            ];
+        }
+
+        if (!is_allowed_upload_extension($ext)) {
+            return [
+                'allowed' => false,
+                'ext' => $ext,
+                'reason' => "Format/ekstensi berkas \"{$baseName}\" tidak diizinkan oleh sistem."
+            ];
+        }
+
+        $byteLen = null;
+        $headBytes = '';
+        if ($rawBinary !== null) {
+            $byteLen = strlen($rawBinary);
+            $headBytes = substr($rawBinary, 0, 512);
+        } elseif ($tmpPath !== '' && is_file($tmpPath)) {
+            $fs = @filesize($tmpPath);
+            if ($fs !== false) {
+                $byteLen = (int)$fs;
+            }
+            $fh = @fopen($tmpPath, 'rb');
+            if ($fh !== false) {
+                $headBytes = (string)fread($fh, 512);
+                fclose($fh);
+            }
+        }
+
+        if ($byteLen !== null && in_array($ext, ['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp'], true)) {
+            if ($byteLen < 1024 && substr($headBytes, 0, 2) !== 'PK') {
+                return [
+                    'allowed' => false,
+                    'ext' => $ext,
+                    'reason' => "Berkas \"{$baseName}\" terdeteksi rusak atau berupa file kunci MS Office (bukan berkas " . strtoupper($ext) . " asli)."
+                ];
+            }
+        }
+
+        return ['allowed' => true, 'ext' => $ext, 'reason' => ''];
+    }
+}
+
 /**
  * Metadata format berkas untuk tampilan portal & admin
  */

@@ -861,8 +861,13 @@ class AdminProdiController extends Controller {
                     if (!empty($_FILES[$fileKey]['name']) && is_array($_FILES[$fileKey]['name'])) {
                         foreach ($_FILES[$fileKey]['name'] as $fIdx => $origName) {
                             if (!empty($origName) && $_FILES[$fileKey]['error'][$fIdx] === UPLOAD_ERR_OK) {
-                                $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-                                if (is_allowed_upload_extension($ext)) {
+                                $tmpName = $_FILES[$fileKey]['tmp_name'][$fIdx];
+                                $uploadCheck = validate_uploaded_file_candidate($origName, $tmpName);
+                                if (!$uploadCheck['allowed']) {
+                                    throw new \Exception("Dokumen #{$docNumber}: " . $uploadCheck['reason']);
+                                }
+                                $ext = $uploadCheck['ext'];
+                                if (true) {
                                     $fileNarasis = !empty($d['file_narasi']) && is_array($d['file_narasi']) ? array_values($d['file_narasi']) : [];
                                     $fNarasi = trim($fileNarasis[$fIdx] ?? ($d['file_narasi'][$fIdx] ?? ''));
                                     if (empty($fNarasi)) {
@@ -922,8 +927,12 @@ class AdminProdiController extends Controller {
                             $origName = trim($b64Item['name'] ?? '');
                             $rawB64 = $b64Item['data'] ?? '';
                             if (empty($origName) || empty($rawB64)) continue;
-                            $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-                            if (is_allowed_upload_extension($ext)) {
+                            $preCheck = validate_uploaded_file_candidate($origName);
+                            if (!$preCheck['allowed']) {
+                                throw new \Exception("Dokumen #{$docNumber}: " . $preCheck['reason']);
+                            }
+                            $ext = $preCheck['ext'];
+                            if (true) {
                                 $fileNarasis = !empty($d['file_narasi']) && is_array($d['file_narasi']) ? array_values($d['file_narasi']) : [];
                                 $fNarasi = trim($fileNarasis[$fIdx] ?? ($d['file_narasi'][$fIdx] ?? ''));
                                 if (empty($fNarasi)) {
@@ -946,6 +955,10 @@ class AdminProdiController extends Controller {
                                 }
                                 $bin = base64_decode($rawB64);
                                 if ($bin !== false) {
+                                    $binCheck = validate_uploaded_file_candidate($origName, '', $bin);
+                                    if (!$binCheck['allowed']) {
+                                        throw new \Exception("Dokumen #{$docNumber}: " . $binCheck['reason']);
+                                    }
                                     $size = strlen($bin);
                                     $fileName = 'DOC_' . $this->prodiId . '_' . time() . '_' . uniqid() . '.' . $ext;
                                     $targetFile = DOC_UPLOAD_PATH . '/' . $fileName;
@@ -1453,8 +1466,15 @@ class AdminProdiController extends Controller {
             if (is_array($_FILES['files']['name'])) {
                 foreach ($_FILES['files']['name'] as $idx => $origName) {
                     if (!empty($origName) && $_FILES['files']['error'][$idx] === UPLOAD_ERR_OK) {
-                        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-                        if (is_allowed_upload_extension($ext)) {
+                        $tmpName = $_FILES['files']['tmp_name'][$idx];
+                        $uploadCheck = validate_uploaded_file_candidate($origName, $tmpName);
+                        if (!$uploadCheck['allowed']) {
+                            Auth::setFlash('danger', $uploadCheck['reason']);
+                            redirect($redirectUrl);
+                            return;
+                        }
+                        $ext = $uploadCheck['ext'];
+                        if (true) {
                             $fNarasi = trim($_POST['new_file_narasi'][$idx] ?? ($_POST['file_narasi'][$idx] ?? ''));
                             if (empty($fNarasi)) {
                                 $fNarasi = pathinfo($origName, PATHINFO_FILENAME);
@@ -1488,8 +1508,15 @@ class AdminProdiController extends Controller {
         // Handle single legacy file_dokumen
         if (!empty($_FILES['file_dokumen']['name']) && $_FILES['file_dokumen']['error'] === UPLOAD_ERR_OK) {
             $origName = $_FILES['file_dokumen']['name'];
-            $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-            if (is_allowed_upload_extension($ext)) {
+            $tmpName = $_FILES['file_dokumen']['tmp_name'];
+            $uploadCheck = validate_uploaded_file_candidate($origName, $tmpName);
+            if (!$uploadCheck['allowed']) {
+                Auth::setFlash('danger', $uploadCheck['reason']);
+                redirect($redirectUrl);
+                return;
+            }
+            $ext = $uploadCheck['ext'];
+            if (true) {
                 $fNarasi = trim($_POST['narasi'] ?? ($_POST['file_narasi'][0] ?? ''));
                 if (empty($fNarasi)) {
                     $fNarasi = pathinfo($origName, PATHINFO_FILENAME);
@@ -1687,8 +1714,14 @@ class AdminProdiController extends Controller {
                     $origName = trim($b64Item['name'] ?? '');
                     $rawB64 = $b64Item['data'] ?? '';
                     if (empty($origName) || empty($rawB64)) continue;
-                    $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-                    if (is_allowed_upload_extension($ext)) {
+                    $preCheck = validate_uploaded_file_candidate($origName);
+                    if (!$preCheck['allowed']) {
+                        Auth::setFlash('danger', $preCheck['reason']);
+                        redirect($redirectUrl);
+                        return;
+                    }
+                    $ext = $preCheck['ext'];
+                    if (true) {
                         $fNarasi = trim($newNarasis[$idx] ?? ($_POST['file_narasi'][$idx] ?? ''));
                         if (empty($fNarasi)) {
                             $fNarasi = pathinfo($origName, PATHINFO_FILENAME);
@@ -1711,6 +1744,12 @@ class AdminProdiController extends Controller {
                         }
                         $bin = base64_decode($rawB64);
                         if ($bin !== false) {
+                            $binCheck = validate_uploaded_file_candidate($origName, '', $bin);
+                            if (!$binCheck['allowed']) {
+                                Auth::setFlash('danger', $binCheck['reason']);
+                                redirect($redirectUrl);
+                                return;
+                            }
                             $size = strlen($bin);
                             $fileName = 'DOC_' . $this->prodiId . '_' . time() . '_' . uniqid() . '.' . $ext;
                             $targetFile = DOC_UPLOAD_PATH . '/' . $fileName;

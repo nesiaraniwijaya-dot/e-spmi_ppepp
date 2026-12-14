@@ -1123,8 +1123,10 @@ function triggerAddMoreSingleFiles() {
     tempInput.multiple = true;
     tempInput.onchange = function() {
         if (tempInput.files && tempInput.files.length > 0) {
+            const validFiles = window.filterAllowedUploadFiles ? window.filterAllowedUploadFiles(tempInput.files) : Array.from(tempInput.files);
+            if (validFiles.length === 0) return;
             const savedState = saveSingleStagedState();
-            Array.from(tempInput.files).forEach(f => {
+            validFiles.forEach(f => {
                 singleStagedFiles.push(f);
             });
             syncSingleInputFiles();
@@ -1136,8 +1138,13 @@ function triggerAddMoreSingleFiles() {
 
 function handleSingleFileInput(input) {
     if (!input.files || input.files.length === 0) return;
+    const validFiles = window.filterAllowedUploadFiles ? window.filterAllowedUploadFiles(input.files) : Array.from(input.files);
+    if (validFiles.length === 0) {
+        try { input.value = ''; } catch (e) {}
+        return;
+    }
     const savedState = saveSingleStagedState();
-    Array.from(input.files).forEach(f => {
+    validFiles.forEach(f => {
         singleStagedFiles.push(f);
     });
     syncSingleInputFiles();
@@ -2195,7 +2202,9 @@ function triggerAddFolderFiles(idx, folderId, category) {
     }
     tempInput.onchange = function() {
         if (tempInput.files && tempInput.files.length > 0) {
-            Array.from(tempInput.files).forEach(f => {
+            const validFiles = window.filterAllowedUploadFiles ? window.filterAllowedUploadFiles(tempInput.files) : Array.from(tempInput.files);
+            if (validFiles.length === 0) return;
+            validFiles.forEach(f => {
                 f._file_id = 'fl_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
                 f._folder_id = folderId;
                 f._folder_name = folderName;
@@ -2303,7 +2312,9 @@ function handleSimpleFilesDrop(idx, evt) {
     const defaultFolderId = (batchCardFolders[idx] && batchCardFolders[idx][0]) ? batchCardFolders[idx][0].id : ('f_' + idx + '_default');
     const files = evt.dataTransfer ? evt.dataTransfer.files : null;
     if (files && files.length > 0) {
-        Array.from(files).forEach(f => {
+        const validFiles = window.filterAllowedUploadFiles ? window.filterAllowedUploadFiles(files) : Array.from(files);
+        if (validFiles.length === 0) return;
+        validFiles.forEach(f => {
             f._file_id = 'fl_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
             f._folder_id = defaultFolderId;
             f._folder_name = 'Utama';
@@ -3042,8 +3053,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 e.stopPropagation();
                 dropZone.classList.remove('bg-light', 'border-primary');
                 if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                    const validFiles = window.filterAllowedUploadFiles ? window.filterAllowedUploadFiles(e.dataTransfer.files) : Array.from(e.dataTransfer.files);
+                    if (validFiles.length === 0) return;
                     const savedState = saveSingleStagedState();
-                    Array.from(e.dataTransfer.files).forEach(f => {
+                    validFiles.forEach(f => {
                         singleStagedFiles.push(f);
                     });
                     syncSingleInputFiles();

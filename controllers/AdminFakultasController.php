@@ -831,8 +831,13 @@ class AdminFakultasController extends Controller {
                     if (!empty($_FILES[$fileKey]['name']) && is_array($_FILES[$fileKey]['name'])) {
                         foreach ($_FILES[$fileKey]['name'] as $fIdx => $origName) {
                             if (!empty($origName) && $_FILES[$fileKey]['error'][$fIdx] === UPLOAD_ERR_OK) {
-                                $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-                                if (is_allowed_upload_extension($ext)) {
+                                $tmpName = $_FILES[$fileKey]['tmp_name'][$fIdx];
+                                $uploadCheck = validate_uploaded_file_candidate($origName, $tmpName);
+                                if (!$uploadCheck['allowed']) {
+                                    throw new \Exception("Dokumen #{$docNumber}: " . $uploadCheck['reason']);
+                                }
+                                $ext = $uploadCheck['ext'];
+                                if (true) {
                                     $fileNarasis = !empty($d['file_narasi']) && is_array($d['file_narasi']) ? array_values($d['file_narasi']) : [];
                                     $fNarasi = trim($fileNarasis[$fIdx] ?? ($d['file_narasi'][$fIdx] ?? ''));
                                     if (empty($fNarasi)) {
@@ -891,8 +896,12 @@ class AdminFakultasController extends Controller {
                             $origName = trim($b64Item['name'] ?? '');
                             $rawB64 = $b64Item['data'] ?? '';
                             if (empty($origName) || empty($rawB64)) continue;
-                            $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-                            if (is_allowed_upload_extension($ext)) {
+                            $preCheck = validate_uploaded_file_candidate($origName);
+                            if (!$preCheck['allowed']) {
+                                throw new \Exception("Dokumen #{$docNumber}: " . $preCheck['reason']);
+                            }
+                            $ext = $preCheck['ext'];
+                            if (true) {
                                 $fileNarasis = !empty($d['file_narasi']) && is_array($d['file_narasi']) ? array_values($d['file_narasi']) : [];
                                 $fNarasi = trim($fileNarasis[$fIdx] ?? ($d['file_narasi'][$fIdx] ?? ''));
                                 if (empty($fNarasi)) {
@@ -915,6 +924,10 @@ class AdminFakultasController extends Controller {
                                 }
                                 $bin = base64_decode($rawB64);
                                 if ($bin !== false) {
+                                    $binCheck = validate_uploaded_file_candidate($origName, '', $bin);
+                                    if (!$binCheck['allowed']) {
+                                        throw new \Exception("Dokumen #{$docNumber}: " . $binCheck['reason']);
+                                    }
                                     $size = strlen($bin);
                                     $fileName = 'FAK_' . $this->fakultasId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
                                     $targetFile = DOC_UPLOAD_PATH . '/' . $fileName;
@@ -1491,8 +1504,15 @@ class AdminFakultasController extends Controller {
 
                 foreach ($_FILES['files']['name'] as $idx => $origName) {
                     if (!empty($origName) && $_FILES['files']['error'][$idx] === UPLOAD_ERR_OK) {
-                        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-                        if (is_allowed_upload_extension($ext)) {
+                        $tmpName = $_FILES['files']['tmp_name'][$idx];
+                        $uploadCheck = validate_uploaded_file_candidate($origName, $tmpName);
+                        if (!$uploadCheck['allowed']) {
+                            Auth::setFlash('danger', $uploadCheck['reason']);
+                            redirect('fakultas/dokumen/edit/' . $id);
+                            return;
+                        }
+                        $ext = $uploadCheck['ext'];
+                        if (true) {
                             $fNarasi = trim($newNarasis[$idx] ?? ($_POST['file_narasi'][$idx] ?? ''));
                             if (empty($fNarasi)) {
                                 $fNarasi = pathinfo($origName, PATHINFO_FILENAME);
@@ -1560,8 +1580,14 @@ class AdminFakultasController extends Controller {
                     $origName = trim($b64Item['name'] ?? '');
                     $rawB64 = $b64Item['data'] ?? '';
                     if (empty($origName) || empty($rawB64)) continue;
-                    $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-                    if (is_allowed_upload_extension($ext)) {
+                    $preCheck = validate_uploaded_file_candidate($origName);
+                    if (!$preCheck['allowed']) {
+                        Auth::setFlash('danger', $preCheck['reason']);
+                        redirect('fakultas/dokumen/edit/' . $id);
+                        return;
+                    }
+                    $ext = $preCheck['ext'];
+                    if (true) {
                         $fNarasi = trim($newNarasis[$idx] ?? ($_POST['file_narasi'][$idx] ?? ''));
                         if (empty($fNarasi)) {
                             $fNarasi = pathinfo($origName, PATHINFO_FILENAME);
@@ -1584,6 +1610,12 @@ class AdminFakultasController extends Controller {
                         }
                         $bin = base64_decode($rawB64);
                         if ($bin !== false) {
+                            $binCheck = validate_uploaded_file_candidate($origName, '', $bin);
+                            if (!$binCheck['allowed']) {
+                                Auth::setFlash('danger', $binCheck['reason']);
+                                redirect('fakultas/dokumen/edit/' . $id);
+                                return;
+                            }
                             $size = strlen($bin);
                             $fileName = 'FAK_' . $this->fakultasId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
                             $targetFile = DOC_UPLOAD_PATH . '/' . $fileName;

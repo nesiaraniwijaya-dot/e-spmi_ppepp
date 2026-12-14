@@ -97,6 +97,7 @@ try {
         'renamed_non_pdf' => [],
         'renamed_ole_office' => [],
         'soft_deleted_dummy_docs' => [],
+        'removed_office_lock_files' => [],
     ];
 
     $stats = [
@@ -105,6 +106,7 @@ try {
         'renamed_non_pdf' => 0,
         'renamed_ole_office' => 0,
         'soft_deleted_dummy_docs' => 0,
+        'removed_office_lock_files' => 0,
         'skipped' => 0,
     ];
 
@@ -349,6 +351,72 @@ try {
         }
     }
 
+    // 6. Bersihkan file kunci sementara MS Office (~$*) dan LibreOffice (.~lock.*)
+    $lockRows = $pdo->query("
+        SELECT f.id AS file_id, f.document_id, f.file_name, f.file_path, f.file_size,
+               d.nama_dokumen, d.external_link
+        FROM `ppepp_document_files` f
+        INNER JOIN `ppepp_documents` d ON d.id = f.document_id
+        WHERE d.deleted_at IS NULL
+          AND (
+              f.file_name LIKE '~$%'
+              OR f.file_name LIKE '.~lock.%'
+              OR f.file_path LIKE '%/~$%'
+              OR f.file_path LIKE '%/.~lock.%'
+          )
+    ")->fetchAll(PDO::FETCH_ASSOC);
+
+    $stmtCountValidFiles = $pdo->prepare("
+        SELECT COUNT(*) FROM `ppepp_document_files`
+        WHERE `document_id` = ?
+          AND `id` <> ?
+          AND `file_name` NOT LIKE '~$%'
+          AND `file_name` NOT LIKE '.~lock.%'
+          AND `file_path` NOT LIKE '%/~$%'
+          AND `file_path` NOT LIKE '%/.~lock.%'
+    ");
+    $stmtDeleteLockFileRow = $pdo->prepare("DELETE FROM `ppepp_document_files` WHERE `id` = ?");
+
+    foreach ($lockRows as $lr) {
+        $docId = (int)$lr['document_id'];
+        $fileId = (int)$lr['file_id'];
+        $extLinkRaw = trim((string)($lr['external_link'] ?? ''));
+        $hasValidLink = ($extLinkRaw !== '' && $extLinkRaw !== '[]' && strtolower($extLinkRaw) !== 'null');
+        $stmtCountValidFiles->execute([$docId, $fileId]);
+        $otherValidCount = (int)$stmtCountValidFiles->fetchColumn();
+
+        if ($otherValidCount === 0 && !$hasValidLink) {
+            $stmtSoftDeleteDoc->execute([$docId]);
+            $backupData['removed_office_lock_files'][] = array_merge($lr, ['action' => 'soft_deleted_document']);
+        } else {
+            $stmtDeleteLockFileRow->execute([$fileId]);
+            $backupData['removed_office_lock_files'][] = array_merge($lr, ['action' => 'deleted_file_row_only']);
+        }
+        $stats['removed_office_lock_files']++;
+    }
+
+    // Cek dokumen aktif dengan file_path langsung mengarah ke file kunci ~$ tanpa baris lampiran valid
+    $legacyLockDocs = $pdo->query("
+        SELECT d.id, d.nama_dokumen, d.file_path, d.external_link
+        FROM `ppepp_documents` d
+        WHERE d.deleted_at IS NULL
+          AND (d.file_path LIKE '%/~$%' OR d.file_path LIKE '%/.~lock.%')
+    ")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($legacyLockDocs as $ld) {
+        $docId = (int)$ld['id'];
+        $extLinkRaw = trim((string)($ld['external_link'] ?? ''));
+        $hasValidLink = ($extLinkRaw !== '' && $extLinkRaw !== '[]' && strtolower($extLinkRaw) !== 'null');
+        $stmtCountValidFiles->execute([$docId, 0]);
+        $validFileCount = (int)$stmtCountValidFiles->fetchColumn();
+        if ($validFileCount === 0 && !$hasValidLink) {
+            $stmtSoftDeleteDoc->execute([$docId]);
+            if ($stmtSoftDeleteDoc->rowCount() > 0) {
+                $backupData['removed_office_lock_files'][] = array_merge($ld, ['action' => 'soft_deleted_legacy_doc']);
+                $stats['removed_office_lock_files']++;
+            }
+        }
+    }
+
     $totalChanged = array_sum($stats);
     if ($totalChanged > 0) {
         $backupFile = $backupDir . '/fix_files_links_' . date('Ymd_His') . '.json';
@@ -363,6 +431,7 @@ try {
     echo "[OK] Renamed misnamed non-PDF files        : {$stats['renamed_non_pdf']}\n";
     echo "[OK] Fixed OLE legacy (.doc/.xls/.ppt) ext : {$stats['renamed_ole_office']}\n";
     echo "[OK] Soft-deleted seeder dummy links/docs  : {$stats['soft_deleted_dummy_docs']}\n";
+    echo "[OK] Cleaned MS Office lock (~$) files     : {$stats['removed_office_lock_files']}\n";
     echo "[DONE] Migrasi perbaikan file & tautan selesai.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "[ERROR] " . $e->getMessage() . "\n");

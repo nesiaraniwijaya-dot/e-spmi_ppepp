@@ -770,3 +770,48 @@ window.syncStandarFilterByTahun = function(tahunVal, bidangSelectEl) {
     }
     return false;
 };
+
+/**
+ * Menyaring berkas sementara MS Office (~$*), LibreOffice (.~lock.*), dan berkas sampah sistem
+ * sebelum dimasukkan ke daftar lampiran pada formulir unggah dokumen.
+ */
+window.filterAllowedUploadFiles = function(fileList) {
+    const files = Array.from(fileList || []);
+    const accepted = [];
+    const rejectedNames = [];
+    const blockedExts = new Set(['tmp', 'temp', 'bak', 'crdownload', 'part', 'swp', 'lnk', 'exe', 'bat', 'cmd', 'sh', 'php', 'phtml', 'msi', 'dll']);
+    const junkExact = new Set(['thumbs.db', '.ds_store', 'desktop.ini', '__macosx']);
+    const zipOfficeExts = new Set(['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp']);
+
+    files.forEach(f => {
+        const rawName = String((f && f.name) || '').trim();
+        const baseName = rawName.split(/[\\/]/).pop() || rawName;
+        const lowerName = baseName.toLowerCase();
+        const ext = lowerName.includes('.') ? lowerName.split('.').pop() : '';
+        const isOfficeLock = baseName.startsWith('~$') || lowerName.startsWith('.~lock.');
+        const isTinyBrokenOffice = zipOfficeExts.has(ext) && typeof f.size === 'number' && f.size > 0 && f.size < 300;
+
+        if (!baseName || isOfficeLock || junkExact.has(lowerName) || blockedExts.has(ext) || isTinyBrokenOffice) {
+            rejectedNames.push(baseName || '(berkas tanpa nama)');
+        } else {
+            accepted.push(f);
+        }
+    });
+
+    if (rejectedNames.length > 0) {
+        const listText = rejectedNames.slice(0, 5).join(', ') + (rejectedNames.length > 5 ? ` (+${rejectedNames.length - 5} lainnya)` : '');
+        const msg = `Berkas berikut ditolak karena merupakan file sementara/kunci MS Office (~$...) atau format tidak didukung:\n${listText}\n\nPilih file dokumen asli yang tidak diawali ~$ dan berukuran normal.`;
+        if (window.Swal && typeof window.Swal.fire === 'function') {
+            window.Swal.fire({
+                icon: 'warning',
+                title: 'File Sementara / Rusak Ditolak',
+                text: msg,
+                confirmButtonText: 'Mengerti'
+            });
+        } else {
+            alert(msg);
+        }
+    }
+
+    return accepted;
+};
