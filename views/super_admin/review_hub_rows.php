@@ -775,7 +775,7 @@ if (!empty($documents)):
                                                     <button type="button" 
                                                             class="btn btn-sm btn-outline-success rounded-pill px-3.5 py-1.5 d-inline-flex align-items-center gap-1.5 fw-semibold"
                                                             data-bs-toggle="modal" 
-                                                            data-bs-target="#hubPdfPreviewModal" 
+                                                            data-bs-target="#pdfPreviewModal" 
                                                             data-is-link="1" 
                                                             data-link-url="<?= htmlspecialchars($l['url']) ?>" 
                                                             data-doc-title="<?= htmlspecialchars($l['narasi'] ?: $doc['nama_dokumen']) ?>" 

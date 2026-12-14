@@ -606,18 +606,28 @@ class AdminProdiController extends Controller {
         $stmtFiles->execute([(int)$id]);
         $files = $stmtFiles->fetchAll() ?: [];
         if (empty($files) && !empty($doc['file_path'])) {
-            $files = [[
-                'id' => 0,
-                'file_name' => $doc['nama_file'] ?? basename($doc['file_path']),
-                'file_path' => $doc['file_path'],
-                'file_type' => $doc['file_type'] ?? 'application/pdf',
-                'file_size' => $doc['file_size'] ?? 0,
-                'narasi' => $doc['deskripsi'] ?? '',
+            $files = [array_merge(build_legacy_file_entry($doc, true), [
                 'folder_name' => $doc['folder_name'] ?? 'Utama',
                 'file_category' => $doc['file_category'] ?? 'file',
-                'external_link' => $doc['external_link'] ?? null,
+                'narasi' => $doc['deskripsi'] ?? '',
                 'created_at' => $doc['created_at']
-            ]];
+            ])];
+        }
+        $parsedLinks = parse_external_links($doc['external_link'] ?? '');
+        foreach ($parsedLinks as $lIdx => $lItem) {
+            $files[] = [
+                'id' => 0,
+                'file_name' => !empty($lItem['label']) ? $lItem['label'] : ('Tautan Google Drive #' . ($lIdx + 1)),
+                'file_path' => '',
+                'file_extension' => 'link',
+                'file_size' => 'Tautan Cloud',
+                'narasi' => $lItem['narasi'] ?? '',
+                'folder_name' => $lItem['folder_name'] ?? 'Utama',
+                'file_category' => 'link',
+                'external_link' => $lItem['url'],
+                'sub_bidang_ids' => $lItem['sub_bidang_ids'] ?? [],
+                'created_at' => $doc['created_at']
+            ];
         }
         $doc['files'] = $files;
 

@@ -122,7 +122,23 @@ if (is_localhost()) {
 
 // Global Helper Functions
 function base_url(string $path = ''): string {
-    return BASE_URL . ($path ? '/' . ltrim($path, '/') : '');
+    if ($path === '') {
+        return BASE_URL;
+    }
+    $clean = ltrim(str_replace('\\', '/', $path), '/');
+    if (preg_match('#^https?://#i', $clean)) {
+        return $path;
+    }
+    if (!str_contains($clean, '?') && str_starts_with($clean, 'uploads/')) {
+        $segments = array_map(static function (string $seg): string {
+            if ($seg === '' || $seg === '.' || $seg === '..') {
+                return $seg;
+            }
+            return rawurlencode(rawurldecode($seg));
+        }, explode('/', $clean));
+        $clean = implode('/', $segments);
+    }
+    return BASE_URL . '/' . $clean;
 }
 
 function asset(string $path): string {
@@ -206,6 +222,17 @@ function review_status_badge(string $status): string {
     };
 }
 
+function normalize_external_url(string $url): string {
+    $url = trim($url);
+    if ($url === '') {
+        return '';
+    }
+    if (!preg_match('#^(?:https?://|/|mailto:|tel:)#i', $url)) {
+        $url = 'https://' . ltrim($url, '/');
+    }
+    return $url;
+}
+
 function parse_external_links(?string $raw): array {
     if (!$raw) return [];
     $raw = trim($raw);
@@ -217,8 +244,10 @@ function parse_external_links(?string $raw): array {
             $result = [];
             foreach ($decoded as $item) {
                 if (is_array($item) && !empty($item['url'])) {
+                    $normUrl = normalize_external_url((string)$item['url']);
+                    if ($normUrl === '') continue;
                     $result[] = [
-                        'url' => trim($item['url']),
+                        'url' => $normUrl,
                         'label' => trim($item['label'] ?? ''),
                         'folder_name' => trim($item['folder_name'] ?? ''),
                         'narasi' => trim($item['narasi'] ?? ''),
@@ -228,8 +257,10 @@ function parse_external_links(?string $raw): array {
                             : []
                     ];
                 } elseif (is_string($item) && trim($item) !== '') {
+                    $normUrl = normalize_external_url($item);
+                    if ($normUrl === '') continue;
                     $result[] = [
-                        'url' => trim($item),
+                        'url' => $normUrl,
                         'narasi' => '',
                         'can_download_public' => 0,
                         'sub_bidang_ids' => []
@@ -243,10 +274,10 @@ function parse_external_links(?string $raw): array {
     $lines = preg_split('/[\r\n]+/', $raw);
     $result = [];
     foreach ($lines as $line) {
-        $line = trim($line);
-        if ($line !== '') {
+        $normUrl = normalize_external_url($line);
+        if ($normUrl !== '') {
             $result[] = [
-                'url' => $line,
+                'url' => $normUrl,
                 'narasi' => '',
                 'can_download_public' => 0,
                 'sub_bidang_ids' => []
@@ -1161,6 +1192,7 @@ if (!function_exists('get_portal_file_meta')) {
                 ];
             case 'xlsx':
             case 'xls':
+            case 'ods':
             case 'csv':
                 return [
                     'ext' => $ext,
@@ -1173,19 +1205,6 @@ if (!function_exists('get_portal_file_meta')) {
                     'badge_style' => 'background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0;',
                     'can_preview' => true,
                     'btn_text' => 'View'
-                ];
-            case 'ods':
-                return [
-                    'ext' => $ext,
-                    'type' => 'document',
-                    'label' => 'File ODS',
-                    'tag' => 'ODS',
-                    'icon' => 'fas fa-file-excel',
-                    'color_class' => 'text-success',
-                    'btn_outline_class' => 'btn-outline-success',
-                    'badge_style' => 'background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0;',
-                    'can_preview' => false,
-                    'btn_text' => 'Download'
                 ];
             case 'pptx':
             case 'ppt':
@@ -1209,6 +1228,9 @@ if (!function_exists('get_portal_file_meta')) {
             case 'gif':
             case 'bmp':
             case 'svg':
+            case 'avif':
+            case 'heic':
+            case 'heif':
                 $imgTag = strtoupper($ext === 'jpeg' ? 'JPG' : $ext);
                 return [
                     'ext' => $ext,
@@ -1222,21 +1244,37 @@ if (!function_exists('get_portal_file_meta')) {
                     'can_preview' => true,
                     'btn_text' => 'View'
                 ];
+            case 'm4a':
+            case 'mp3':
+            case 'wav':
+            case 'ogg':
+            case 'aac':
+            case 'flac':
+                return [
+                    'ext' => $ext,
+                    'type' => 'audio',
+                    'label' => 'Audio ' . strtoupper($ext),
+                    'tag' => strtoupper($ext),
+                    'icon' => 'fas fa-file-audio',
+                    'color_class' => 'text-purple',
+                    'btn_outline_class' => 'btn-outline-secondary',
+                    'badge_style' => 'background: #EDE9FE; color: #7C3AED; border: 1px solid #DDD6FE;',
+                    'can_preview' => true,
+                    'btn_text' => 'View'
+                ];
             case 'mp4':
             case 'mkv':
             case 'mov':
             case 'webm':
             case 'avi':
-            case 'm4a':
-            case 'mp3':
-            case 'wav':
-                $isAudio = in_array($ext, ['m4a', 'mp3', 'wav'], true);
+            case 'm4v':
+            case 'ogv':
                 return [
                     'ext' => $ext,
                     'type' => 'video',
-                    'label' => ($isAudio ? 'Audio ' : 'Video ') . strtoupper($ext),
+                    'label' => 'Video ' . strtoupper($ext),
                     'tag' => strtoupper($ext),
-                    'icon' => $isAudio ? 'fas fa-file-audio' : 'fas fa-file-video',
+                    'icon' => 'fas fa-file-video',
                     'color_class' => 'text-purple',
                     'btn_outline_class' => 'btn-outline-secondary',
                     'badge_style' => 'background: #EDE9FE; color: #7C3AED; border: 1px solid #DDD6FE;',
@@ -1267,6 +1305,9 @@ if (!function_exists('get_portal_file_meta')) {
             case 'sql':
             case 'xml':
             case 'log':
+            case 'yaml':
+            case 'yml':
+            case 'ini':
                 return [
                     'ext' => $ext,
                     'type' => 'text',

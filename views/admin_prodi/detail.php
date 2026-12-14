@@ -213,8 +213,22 @@ $siklusMeta = $siklusBadges[$siklusKey] ?? ['label' => strtoupper($doc['siklus']
                                                     <i class="fas fa-download"></i> Unduh
                                                 </a>
                                             <?php else: ?>
+                                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 d-inline-flex align-items-center gap-1.5 fw-semibold"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#pdfPreviewModal"
+                                                        data-is-link="1"
+                                                        data-link-url="<?= htmlspecialchars($fileUrl, ENT_QUOTES) ?>"
+                                                        data-doc-title="<?= htmlspecialchars($f['file_name'], ENT_QUOTES) ?>"
+                                                        data-doc-narasi="<?= htmlspecialchars($f['narasi'] ?? '', ENT_QUOTES) ?>"
+                                                        data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '', ENT_QUOTES) ?>"
+                                                        data-public-limit="0"
+                                                        data-can-access="1"
+                                                        data-can-download="1"
+                                                        style="font-size: 0.78rem;">
+                                                    <i class="fas fa-eye"></i> Pratinjau
+                                                </button>
                                                 <a href="<?= htmlspecialchars($fileUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary bg-scu-blue border-0 rounded-pill px-3.5 py-1.5 d-inline-flex align-items-center gap-1.5 fw-semibold" style="font-size: 0.78rem;">
-                                                    <i class="fab fa-google-drive"></i> Buka Tautan GDrive
+                                                    <i class="fab fa-google-drive"></i> Buka Tautan
                                                 </a>
                                             <?php endif; ?>
                                         </div>

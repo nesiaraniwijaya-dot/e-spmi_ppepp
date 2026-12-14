@@ -299,12 +299,22 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                         $actLinkCount = count($actLinks);
                                         if ($actLinkCount === 1): 
                                             $actSingle = $actLinks[0];
+                                            $actSingleTitle = $docName . (!empty($actSingle['narasi']) ? ' (' . $actSingle['narasi'] . ')' : ' (Tautan Cloud)');
                                         ?>
-                                            <a href="<?= htmlspecialchars($actSingle['url']) ?>" target="_blank" rel="noopener noreferrer"
+                                            <button type="button"
                                                class="btn btn-xs btn-outline-info rounded-pill px-2 py-1"
-                                               title="<?= htmlspecialchars($actSingle['narasi'] ?: 'Buka Tautan Google Drive / Cloud') ?>">
+                                               data-bs-toggle="modal" data-bs-target="#pdfPreviewModal"
+                                               data-is-link="1"
+                                               data-link-url="<?= htmlspecialchars($actSingle['url'], ENT_QUOTES) ?>"
+                                               data-doc-title="<?= htmlspecialchars($actSingleTitle, ENT_QUOTES) ?>"
+                                               data-doc-ta="<?= htmlspecialchars($act['tahun_akademik'] ?? '', ENT_QUOTES) ?>"
+                                               data-doc-narasi="<?= htmlspecialchars($actSingle['narasi'] ?? '', ENT_QUOTES) ?>"
+                                               data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($actSingle['sub_bidang_ids'] ?? null), ENT_QUOTES) ?>"
+                                               data-can-access="1"
+                                               data-can-download="1"
+                                               title="<?= htmlspecialchars($actSingle['narasi'] ?: 'Pratinjau Tautan Google Drive / Cloud') ?>">
                                                 <i class="fab fa-google-drive"></i>
-                                            </a>
+                                            </button>
                                         <?php elseif ($actLinkCount > 1): ?>
                                             <div class="dropdown d-inline-block">
                                                 <button class="btn btn-xs btn-outline-info rounded-pill px-2 py-1 dropdown-toggle" 
@@ -318,9 +328,18 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                                     </li>
                                                     <?php foreach ($actLinks as $lIdx => $lItem): ?>
                                                         <li>
-                                                            <a class="dropdown-item py-1.5 px-3 d-flex flex-column align-items-start" href="<?= htmlspecialchars($lItem['url']) ?>" target="_blank" rel="noopener noreferrer">
+                                                            <button type="button" class="dropdown-item py-1.5 px-3 d-flex flex-column align-items-start"
+                                                                    data-bs-toggle="modal" data-bs-target="#pdfPreviewModal"
+                                                                    data-is-link="1"
+                                                                    data-link-url="<?= htmlspecialchars($lItem['url'], ENT_QUOTES) ?>"
+                                                                    data-doc-title="<?= htmlspecialchars($docName . ' (Tautan #' . ($lIdx + 1) . ')', ENT_QUOTES) ?>"
+                                                                    data-doc-ta="<?= htmlspecialchars($act['tahun_akademik'] ?? '', ENT_QUOTES) ?>"
+                                                                    data-doc-narasi="<?= htmlspecialchars($lItem['narasi'] ?? '', ENT_QUOTES) ?>"
+                                                                    data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($lItem['sub_bidang_ids'] ?? null), ENT_QUOTES) ?>"
+                                                                    data-can-access="1"
+                                                                    data-can-download="1">
                                                                 <div class="d-flex align-items-center">
-                                                                    <i class="fas fa-external-link-alt text-info me-2"></i>
+                                                                    <i class="fas fa-eye text-info me-2"></i>
                                                                     <span class="text-truncate" style="max-width: 150px;">Link <?= $lIdx + 1 ?></span>
                                                                 </div>
                                                                 <?php if (!empty($lItem['narasi'])): ?>
@@ -329,7 +348,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                                                     </div>
                                                                 <?php endif; ?>
                                                                 <?= render_sub_standar_badges($lItem['sub_bidang_ids'] ?? null) ?>
-                                                            </a>
+                                                            </button>
                                                         </li>
                                                     <?php endforeach; ?>
                                                 </ul>
@@ -449,15 +468,6 @@ function showActivityDetail(data) {
     new bootstrap.Modal(document.getElementById('activityDetailModal')).show();
 }
 
-// PDF Viewer trigger
-function previewPdf(url, title) {
-    const modalTitle = document.getElementById('pdfPreviewModalLabel');
-    const modalFrame = document.getElementById('pdfViewerFrame');
-    const downloadBtn = document.getElementById('pdfDirectDownloadBtn');
-    if (modalTitle) modalTitle.textContent = title || 'Pratinjau Dokumen Mutu';
-    if (modalFrame) modalFrame.src = url;
-    if (downloadBtn) downloadBtn.href = url;
-}
 </script>
 
 <?php require_once ROOT_PATH . '/views/layouts/footer.php'; ?>

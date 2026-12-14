@@ -578,8 +578,78 @@ class PublicController extends Controller {
 
         $isUnikaUser = is_unika_user_logged_in();
         $files = $doc['files'] ?? [];
-        $firstFile = !empty($files) ? $files[0] : ['file_path' => $doc['file_path'], 'file_name' => $doc['nama_dokumen'], 'narasi' => ''];
-        $meta = get_portal_file_meta($firstFile['file_path'] ?? '', $firstFile['file_extension'] ?? '');
+        $links = parse_external_links($doc['external_link'] ?? '');
+        $firstFile = !empty($files) ? $files[0] : (!empty($doc['file_path']) ? build_legacy_file_entry($doc) : null);
+        $firstLink = !empty($links) ? $links[0] : null;
+        $isFirstLink = !$firstFile && (bool)$firstLink;
+
+        $allFilesData = [];
+        foreach ($files as $fIdx => $f) {
+            $fm = get_portal_file_meta($f['file_path'] ?? '', $f['file_extension'] ?? '', $f['file_category'] ?? '');
+            $fLim = $isUnikaUser ? 0 : ((isset($f['is_page_limited']) && (int)$f['is_page_limited'] === 0) ? 0 : (int)($f['public_page_limit'] ?? 1));
+            $fDl = $isUnikaUser ? 1 : (int)($f['can_download_public'] ?? 0);
+            $allFilesData[] = [
+                'type' => 'file',
+                'file_type' => $fm['type'],
+                'file_ext' => $fm['ext'],
+                'file_tag' => $fm['tag'],
+                'icon' => $fm['icon'],
+                'color_class' => $fm['color_class'],
+                'name' => $f['file_name'] ?? ('Berkas ' . ($fIdx + 1)),
+                'url' => base_url($f['file_path'] ?? ''),
+                'narasi' => $f['narasi'] ?? '',
+                'standar' => render_sub_standar_badges($f['sub_bidang_ids'] ?? null),
+                'size' => $f['file_size'] ?? '',
+                'public_limit' => $fLim,
+                'can_download' => $fDl,
+            ];
+        }
+        if (empty($files) && $firstFile && !empty($firstFile['file_path'])) {
+            $fm = get_portal_file_meta($firstFile['file_path'] ?? '', $firstFile['file_extension'] ?? '');
+            $allFilesData[] = [
+                'type' => 'file',
+                'file_type' => $fm['type'],
+                'file_ext' => $fm['ext'],
+                'file_tag' => $fm['tag'],
+                'icon' => $fm['icon'],
+                'color_class' => $fm['color_class'],
+                'name' => $firstFile['file_name'] ?? $doc['nama_dokumen'],
+                'url' => base_url($firstFile['file_path']),
+                'narasi' => '',
+                'standar' => render_sub_standar_badges($firstFile['sub_bidang_ids'] ?? null),
+                'size' => $firstFile['file_size'] ?? '',
+                'public_limit' => $isUnikaUser ? 0 : (int)($doc['public_page_limit'] ?? 1),
+                'can_download' => $isUnikaUser ? 1 : (int)($doc['can_download_public'] ?? 0),
+            ];
+        }
+        foreach ($links as $lIdx => $l) {
+            $lDl = $isUnikaUser ? 1 : (int)($l['can_download_public'] ?? $doc['can_download_public'] ?? 0);
+            $allFilesData[] = [
+                'type' => 'link',
+                'file_type' => 'link',
+                'file_ext' => 'link',
+                'file_tag' => 'GDrive',
+                'icon' => 'fab fa-google-drive',
+                'color_class' => 'text-primary',
+                'name' => !empty($l['label']) ? $l['label'] : (!empty($l['narasi']) ? $l['narasi'] : ('Tautan GDrive ' . ($lIdx + 1))),
+                'url' => $l['url'],
+                'narasi' => $l['narasi'] ?? '',
+                'standar' => render_sub_standar_badges($l['sub_bidang_ids'] ?? null),
+                'size' => '',
+                'can_access' => ($isUnikaUser || $lDl === 1) ? 1 : 0,
+                'can_download' => $lDl,
+            ];
+        }
+
+        $meta = $firstFile
+            ? get_portal_file_meta($firstFile['file_path'] ?? '', $firstFile['file_extension'] ?? '', $firstFile['file_category'] ?? '')
+            : ['type' => 'link', 'ext' => 'link'];
+        $firstLimit = $isUnikaUser ? 0 : ($firstFile
+            ? ((isset($firstFile['is_page_limited']) && (int)$firstFile['is_page_limited'] === 0) ? 0 : (int)($firstFile['public_page_limit'] ?? $doc['public_page_limit'] ?? 1))
+            : 1);
+        $firstCanDl = $isUnikaUser ? 1 : ($firstFile
+            ? (int)($firstFile['can_download_public'] ?? $doc['can_download_public'] ?? 0)
+            : (int)($firstLink['can_download_public'] ?? $doc['can_download_public'] ?? 0));
 
         echo json_encode([
             'success' => true,
@@ -587,14 +657,19 @@ class PublicController extends Controller {
                 'id' => $doc['id'],
                 'nama_dokumen' => $doc['nama_dokumen'],
                 'tahun_akademik' => $doc['tahun_akademik'] ?? '',
-                'file_path' => base_url($firstFile['file_path']),
-                'file_name' => $firstFile['file_name'],
-                'narasi' => $firstFile['narasi'] ?? '',
-                'standar_html' => render_sub_standar_badges($firstFile['sub_bidang_ids'] ?? null),
-                'public_limit' => $isUnikaUser ? 0 : 1,
-                'can_download' => $isUnikaUser ? 1 : 0,
+                'is_link' => $isFirstLink ? 1 : 0,
+                'link_url' => $firstLink['url'] ?? '',
+                'can_access' => ($isUnikaUser || $firstCanDl === 1) ? 1 : 0,
+                'file_path' => ($firstFile && !empty($firstFile['file_path'])) ? base_url($firstFile['file_path']) : '',
+                'file_name' => $firstFile ? ($firstFile['file_name'] ?? $doc['nama_dokumen']) : $doc['nama_dokumen'],
+                'narasi' => $firstFile ? ($firstFile['narasi'] ?? '') : ($firstLink['narasi'] ?? ''),
+                'standar_html' => render_sub_standar_badges($firstFile ? ($firstFile['sub_bidang_ids'] ?? null) : ($firstLink['sub_bidang_ids'] ?? null)),
+                'public_limit' => $firstLimit,
+                'can_download' => $firstCanDl,
                 'file_type' => $meta['type'],
-                'files' => $files,
+                'file_ext' => $meta['ext'],
+                'files' => $allFilesData,
+                'all_files' => $allFilesData,
             ]
         ]);
         exit;

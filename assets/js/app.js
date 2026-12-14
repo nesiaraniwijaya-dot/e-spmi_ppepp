@@ -83,11 +83,20 @@ document.addEventListener('DOMContentLoaded', function () {
     let currentRenderTaskId = 0;
     let isUserLoggedIn = typeof window.IS_USER_LOGGED_IN !== 'undefined' ? !!window.IS_USER_LOGGED_IN : false;
 
-    // Helper: Convert Google Drive/Docs URL into embedded preview URL
-    function toEmbedPreviewUrl(rawUrl) {
+    let currentPublicLimit = 1;
+
+    function escapeHtmlStr(str) {
+        return String(str === null || str === undefined ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function normalizeExternalUrl(rawUrl) {
         if (!rawUrl) return '';
         let url = String(rawUrl).trim();
-        // Safety guard if raw JSON link array was ever passed
         if (url.startsWith('[')) {
             try {
                 const parsed = JSON.parse(url);
@@ -96,30 +105,80 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             } catch (e) {}
         }
+        if (!url) return '';
+        if (/^(javascript|data|vbscript):/i.test(url)) return '';
+        if (!/^https?:\/\//i.test(url)) {
+            url = 'https://' + url.replace(/^\/+/, '');
+        }
+        return url;
+    }
+
+    function getExternalLinkInfo(rawUrl) {
+        const u = normalizeExternalUrl(rawUrl).toLowerCase();
+        if (/(?:drive|docs|drive\.usercontent)\.google\.com/i.test(u)) {
+            return { provider: 'gdrive', label: 'Google Drive / Docs', icon: 'fab fa-google-drive text-info', canEmbedLikely: true };
+        }
+        if (/(?:youtube\.com|youtu\.be|vimeo\.com)/i.test(u)) {
+            return { provider: 'video', label: 'Tautan Video', icon: 'fas fa-circle-play text-danger', canEmbedLikely: true };
+        }
+        if (/(?:onedrive\.live\.com|1drv\.ms|sharepoint\.com|dropbox\.com)/i.test(u)) {
+            return { provider: 'cloud', label: 'Tautan Cloud', icon: 'fas fa-cloud text-info', canEmbedLikely: false };
+        }
+        return { provider: 'web', label: 'Tautan Eksternal', icon: 'fas fa-globe text-info', canEmbedLikely: false };
+    }
+
+    // Helper: Convert Google Drive/Docs/Video URL into embedded preview URL
+    function toEmbedPreviewUrl(rawUrl) {
+        let url = normalizeExternalUrl(rawUrl);
+        if (!url) return '';
+
+        // Preserve optional Google Drive resourcekey parameter for legacy shared links
+        let resourceKey = '';
+        try {
+            const parsedObj = new URL(url);
+            resourceKey = parsedObj.searchParams.get('resourcekey') || '';
+        } catch (e) {}
+        const rkQuery = resourceKey ? `?resourcekey=${encodeURIComponent(resourceKey)}` : '';
+        const rkAmp = resourceKey ? `&resourcekey=${encodeURIComponent(resourceKey)}` : '';
+
         // Handle /file/d/ID or /u/0/file/d/ID
-        const driveMatch = url.match(/drive\.google\.com\/(?:u\/\d+\/)?file\/d\/([a-zA-Z0-9_-]+)/i);
+        const driveMatch = url.match(/drive\.google\.com\/(?:u\/\d+\/)?(?:file\/(?:u\/\d+\/)?d\/)([a-zA-Z0-9_-]+)/i);
         if (driveMatch && driveMatch[1]) {
-            return `https://drive.google.com/file/d/${driveMatch[1]}/preview`;
+            return `https://drive.google.com/file/d/${driveMatch[1]}/preview${rkQuery}`;
         }
         // Handle Google Drive Folders
         const folderMatch = url.match(/drive\.google\.com\/(?:u\/\d+\/)?(?:drive\/(?:u\/\d+\/)?)?folders\/([a-zA-Z0-9_-]+)/i);
         if (folderMatch && folderMatch[1]) {
-            return `https://drive.google.com/embeddedfolderview?id=${folderMatch[1]}#list`;
+            return `https://drive.google.com/embeddedfolderview?id=${folderMatch[1]}${rkAmp}#list`;
         }
         // Handle open?id=ID, uc?id=ID, drive.usercontent.google.com/download?id=ID
         const idMatch = url.match(/(?:drive|docs|drive\.usercontent)\.google\.com\/.*[?&]id=([a-zA-Z0-9_-]+)/i);
         if (idMatch && idMatch[1]) {
-            return `https://drive.google.com/file/d/${idMatch[1]}/preview`;
+            return `https://drive.google.com/file/d/${idMatch[1]}/preview${rkQuery}`;
         }
         // Handle Google Forms
-        const formsMatch = url.match(/https:\/\/docs\.google\.com\/(?:u\/\d+\/)?forms(?:\/u\/\d+)?\/d\/((?:e\/)?[a-zA-Z0-9_-]+)/i);
+        const formsMatch = url.match(/https?:\/\/docs\.google\.com\/(?:u\/\d+\/)?forms(?:\/u\/\d+)?\/d\/((?:e\/)?[a-zA-Z0-9_-]+)/i);
         if (formsMatch && formsMatch[1]) {
             return `https://docs.google.com/forms/d/${formsMatch[1]}/viewform?embedded=true`;
         }
         // Handle Google Docs, Sheets, Slides, Drawings
-        const docsMatch = url.match(/https:\/\/docs\.google\.com\/(?:u\/\d+\/)?(document|spreadsheets|presentation|drawings)(?:\/u\/\d+)?\/d\/([a-zA-Z0-9_-]+)/i);
+        const docsMatch = url.match(/https?:\/\/docs\.google\.com\/(?:u\/\d+\/)?(document|spreadsheets|presentation|drawings)(?:\/u\/\d+)?\/d\/([a-zA-Z0-9_-]+)/i);
         if (docsMatch && docsMatch[1] && docsMatch[2]) {
-            return `https://docs.google.com/${docsMatch[1]}/d/${docsMatch[2]}/preview`;
+            return `https://docs.google.com/${docsMatch[1].toLowerCase()}/d/${docsMatch[2]}/preview${rkQuery}`;
+        }
+        // Handle YouTube watch / youtu.be / shorts
+        const ytMatch = url.match(/(?:youtube\.com\/(?:watch\?.*v=|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/i);
+        if (ytMatch && ytMatch[1]) {
+            return `https://www.youtube.com/embed/${ytMatch[1]}`;
+        }
+        // Handle Vimeo
+        const vimeoMatch = url.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
+        if (vimeoMatch && vimeoMatch[1]) {
+            return `https://player.vimeo.com/video/${vimeoMatch[1]}`;
+        }
+        // Handle Dropbox (?dl=0 -> ?raw=1)
+        if (/dropbox\.com/i.test(url) && /[?&]dl=0\b/i.test(url)) {
+            return url.replace(/([?&])dl=0\b/i, '$1raw=1');
         }
         return url;
     }
@@ -343,27 +402,26 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const pdfUrl = button.getAttribute('data-pdf-url') || '';
             let linkUrl = button.getAttribute('data-link-url') || button.getAttribute('data-gdrive-url') || '';
-            if (linkUrl.trim().startsWith('[')) {
-                try {
-                    const parsedLinks = JSON.parse(linkUrl);
-                    if (Array.isArray(parsedLinks) && parsedLinks.length > 0 && parsedLinks[0].url) {
-                        linkUrl = String(parsedLinks[0].url).trim();
-                    }
-                } catch (e) {}
-            }
+            linkUrl = normalizeExternalUrl(linkUrl);
             const isLinkDoc = button.getAttribute('data-is-link') === '1' || (!pdfUrl && !!linkUrl);
             const docTitle = button.getAttribute('data-doc-title') || 'Dokumen Mutu';
             const docNarasi = button.getAttribute('data-doc-narasi') || '';
             const docStandar = button.getAttribute('data-doc-standar') || '';
-            const publicLimit = parseInt(button.getAttribute('data-public-limit') || '1', 10);
+            const publicLimitRaw = parseInt(button.getAttribute('data-public-limit') || '1', 10);
+            const publicLimit = isNaN(publicLimitRaw) ? 1 : publicLimitRaw;
             const canDownload = parseInt(button.getAttribute('data-can-download') || '0', 10);
             const canAccess = parseInt(button.getAttribute('data-can-access') || '1', 10);
             const docTa = button.getAttribute('data-doc-ta') || '';
+
+            const allowDownload = isUserLoggedIn || canDownload === 1;
+            const hasUnlimitedPreview = isUserLoggedIn || publicLimit === 0;
+            currentPublicLimit = publicLimit;
 
             const isReviewMode = button.getAttribute('data-is-review') === '1';
             const reviewRole = button.getAttribute('data-review-role') || '';
             const reviewSourceSelector = button.getAttribute('data-review-source') || '';
             const allFilesJson = button.getAttribute('data-all-files') || '';
+            const preserveMultiFiles = button.getAttribute('data-preserve-multifiles') === '1';
 
             const docId = button.getAttribute('data-doc-id') || button.getAttribute('data-id') || '';
             window._currentOpenDocId = docId;
@@ -441,8 +499,17 @@ document.addEventListener('DOMContentLoaded', function () {
                     taBadge.style.display = 'none';
                 }
             }
-            if (pagesContainer) pagesContainer.innerHTML = '';
-            if (lockedBanner) lockedBanner.style.display = 'none';
+            if (lockedBanner) {
+                if (pagesContainer && lockedBanner.parentElement === pagesContainer) {
+                    pagesContainer.after(lockedBanner);
+                }
+                lockedBanner.style.display = 'none';
+            }
+            if (pagesContainer) {
+                pagesContainer.innerHTML = '';
+                pagesContainer.className = 'd-flex flex-column align-items-center py-4 gap-4';
+                pagesContainer.style.cssText = 'min-height:100%;';
+            }
             if (loadingIndicator) loadingIndicator.style.display = 'block';
             if (zoomDisplay) zoomDisplay.textContent = '125%';
             currentScale = 1.25;
@@ -459,7 +526,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     reviewStatusHint.innerHTML = 'Silakan baca berkas dokumen hingga halaman terakhir untuk mengisi keputusan review.';
                 }
 
-                if (reviewSourceSelector && reviewActionBox) {
+                if (reviewSourceSelector && reviewActionBox && !(preserveMultiFiles && reviewActionBox.innerHTML.trim() !== '')) {
                     const srcEl = document.querySelector(reviewSourceSelector);
                     if (srcEl) {
                         reviewActionBox.innerHTML = srcEl.innerHTML;
@@ -481,84 +548,91 @@ document.addEventListener('DOMContentLoaded', function () {
                         initCopiedReviewForm(reviewActionBox, reviewRole, button);
                     }
                 }
-
-                // Handle Multiple Files Switcher
-                if (allFilesJson && multiFilesWrap && multiFilesContainer) {
-                    try {
-                        const filesList = JSON.parse(allFilesJson);
-                        if (Array.isArray(filesList) && filesList.length > 1) {
-                            multiFilesWrap.style.display = 'block';
-                            let multiBtns = '<span class="text-white-50 small flex-shrink-0 me-1"><i class="fas fa-layer-group text-info me-1"></i> Berkas Dokumen (' + filesList.length + '):</span>';
-                            filesList.forEach((fl, fIdx) => {
-                                const isActive = (fIdx === 0);
-                                const btnClass = isActive ? 'btn-primary text-white fw-bold active-file-btn' : 'btn-outline-light text-white';
-                                const iconClass = fl.type === 'link'
-                                    ? 'fab fa-google-drive'
-                                    : (fl.icon || 'fas fa-file-lines');
-                                multiBtns += `
-                                    <button type="button" class="btn btn-xs rounded-pill px-3 py-1 text-truncate multi-file-switch-btn ${btnClass}" 
-                                            style="max-width: 220px; font-size: 0.75rem;" 
-                                            data-file-index="${fIdx}"
-                                            title="${fl.name}">
-                                        <i class="${iconClass} me-1"></i> ${fl.name}
-                                    </button>
-                                `;
-                            });
-                            multiFilesContainer.innerHTML = multiBtns;
-
-                            multiFilesContainer.querySelectorAll('.multi-file-switch-btn').forEach(swBtn => {
-                                swBtn.onclick = function() {
-                                    const targetIdx = parseInt(this.getAttribute('data-file-index'), 10);
-                                    const fileObj = filesList[targetIdx];
-                                    if (!fileObj) return;
-
-                                    multiFilesContainer.querySelectorAll('.multi-file-switch-btn').forEach(b => {
-                                        b.className = 'btn btn-xs rounded-pill px-3 py-1 text-truncate multi-file-switch-btn btn-outline-light text-white';
-                                    });
-                                    this.className = 'btn btn-xs rounded-pill px-3 py-1 text-truncate multi-file-switch-btn btn-primary text-white fw-bold active-file-btn';
-
-                                    const mockBtn = document.createElement('button');
-                                    mockBtn.setAttribute('data-doc-title', fileObj.name || docTitle);
-                                    mockBtn.setAttribute('data-doc-narasi', fileObj.narasi || '');
-                                    mockBtn.setAttribute('data-doc-standar', fileObj.standar || '');
-                                    mockBtn.setAttribute('data-can-download', canDownload);
-                                    mockBtn.setAttribute('data-can-access', canAccess);
-                                    mockBtn.setAttribute('data-public-limit', publicLimit);
-                                    mockBtn.setAttribute('data-doc-ta', docTa);
-                                    mockBtn.setAttribute('data-is-review', '1');
-                                    mockBtn.setAttribute('data-review-role', reviewRole);
-                                    mockBtn.setAttribute('data-review-source', reviewSourceSelector);
-
-                                    if (fileObj.type === 'link') {
-                                        mockBtn.setAttribute('data-is-link', '1');
-                                        mockBtn.setAttribute('data-link-url', fileObj.url);
-                                    } else {
-                                        mockBtn.setAttribute('data-is-link', '0');
-                                        mockBtn.setAttribute('data-pdf-url', fileObj.url);
-                                        if (fileObj.file_type) mockBtn.setAttribute('data-file-type', fileObj.file_type);
-                                        if (fileObj.file_ext) mockBtn.setAttribute('data-file-ext', fileObj.file_ext);
-                                    }
-
-                                    loadPdfModalContent(mockBtn);
-                                };
-                            });
-                        } else {
-                            multiFilesWrap.style.display = 'none';
-                            multiFilesContainer.innerHTML = '';
-                        }
-                    } catch (e) {
-                        console.warn('Error parsing all-files:', e);
-                        multiFilesWrap.style.display = 'none';
-                    }
-                }
             } else {
                 if (reviewStickyBar) reviewStickyBar.style.display = 'none';
                 if (reviewActionBox) {
                     reviewActionBox.style.display = 'none';
                     reviewActionBox.innerHTML = '';
                 }
-                if (multiFilesWrap) multiFilesWrap.style.display = 'none';
                 if (noFilesNotice) noFilesNotice.style.display = 'none';
+            }
+
+            // Handle Multiple Files & Links Switcher (Berlaku baik untuk Mode Review maupun Publik)
+            if (allFilesJson && multiFilesWrap && multiFilesContainer) {
+                try {
+                    const filesList = JSON.parse(allFilesJson);
+                    if (Array.isArray(filesList) && filesList.length > 1) {
+                        multiFilesWrap.style.display = 'block';
+                        let multiBtns = '<span class="text-white-50 small flex-shrink-0 me-1"><i class="fas fa-layer-group text-info me-1"></i> Berkas Dokumen (' + filesList.length + '):</span>';
+                        filesList.forEach((fl, fIdx) => {
+                            const isActive = (fIdx === 0);
+                            const btnClass = isActive ? 'btn-primary text-white fw-bold active-file-btn' : 'btn-outline-light text-white';
+                            const iconClass = fl.type === 'link'
+                                ? 'fab fa-google-drive'
+                                : (fl.icon || 'fas fa-file-lines');
+                            const itemLabel = escapeHtmlStr(fl.name || ('Lampiran #' + (fIdx + 1)));
+                            multiBtns += `
+                                <button type="button" class="btn btn-xs rounded-pill px-3 py-1 text-truncate multi-file-switch-btn ${btnClass}" 
+                                        style="max-width: 220px; font-size: 0.75rem;" 
+                                        data-file-index="${fIdx}"
+                                        title="${itemLabel}">
+                                    <i class="${escapeHtmlStr(iconClass)} me-1"></i> ${itemLabel}
+                                </button>
+                            `;
+                        });
+                        multiFilesContainer.innerHTML = multiBtns;
+
+                        multiFilesContainer.querySelectorAll('.multi-file-switch-btn').forEach(swBtn => {
+                            swBtn.onclick = function() {
+                                const targetIdx = parseInt(this.getAttribute('data-file-index'), 10);
+                                const fileObj = filesList[targetIdx];
+                                if (!fileObj) return;
+
+                                multiFilesContainer.querySelectorAll('.multi-file-switch-btn').forEach(b => {
+                                    b.className = 'btn btn-xs rounded-pill px-3 py-1 text-truncate multi-file-switch-btn btn-outline-light text-white';
+                                });
+                                this.className = 'btn btn-xs rounded-pill px-3 py-1 text-truncate multi-file-switch-btn btn-primary text-white fw-bold active-file-btn';
+
+                                const mockBtn = document.createElement('button');
+                                if (docId) mockBtn.setAttribute('data-doc-id', docId);
+                                mockBtn.setAttribute('data-doc-title', fileObj.name || docTitle);
+                                mockBtn.setAttribute('data-doc-narasi', fileObj.narasi || '');
+                                mockBtn.setAttribute('data-doc-standar', fileObj.standar || '');
+                                mockBtn.setAttribute('data-can-download', fileObj.can_download !== undefined ? fileObj.can_download : canDownload);
+                                mockBtn.setAttribute('data-can-access', fileObj.can_access !== undefined ? fileObj.can_access : canAccess);
+                                mockBtn.setAttribute('data-public-limit', fileObj.public_limit !== undefined ? fileObj.public_limit : publicLimit);
+                                mockBtn.setAttribute('data-doc-ta', docTa);
+                                mockBtn.setAttribute('data-preserve-multifiles', '1');
+                                if (isReviewMode) {
+                                    mockBtn.setAttribute('data-is-review', '1');
+                                    mockBtn.setAttribute('data-review-role', reviewRole);
+                                    mockBtn.setAttribute('data-review-source', reviewSourceSelector);
+                                }
+
+                                if (fileObj.type === 'link') {
+                                    mockBtn.setAttribute('data-is-link', '1');
+                                    mockBtn.setAttribute('data-link-url', fileObj.url || '');
+                                } else {
+                                    mockBtn.setAttribute('data-is-link', '0');
+                                    mockBtn.setAttribute('data-pdf-url', fileObj.url || '');
+                                    if (fileObj.file_type) mockBtn.setAttribute('data-file-type', fileObj.file_type);
+                                    if (fileObj.file_ext) mockBtn.setAttribute('data-file-ext', fileObj.file_ext);
+                                }
+
+                                loadPdfModalContent(mockBtn);
+                            };
+                        });
+                    } else if (!preserveMultiFiles) {
+                        multiFilesWrap.style.display = 'none';
+                        multiFilesContainer.innerHTML = '';
+                    }
+                } catch (e) {
+                    console.warn('Error parsing all-files:', e);
+                    if (!preserveMultiFiles) multiFilesWrap.style.display = 'none';
+                }
+            } else if (!preserveMultiFiles) {
+                if (multiFilesWrap) multiFilesWrap.style.display = 'none';
+                if (multiFilesContainer) multiFilesContainer.innerHTML = '';
             }
 
             // Jika dokumen sama sekali tidak memiliki berkas maupun tautan
@@ -568,7 +642,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (pagesContainer) pagesContainer.style.display = 'none';
                 if (iframeWrap) iframeWrap.style.display = 'none';
                 if (noFilesNotice) noFilesNotice.style.display = 'block';
-                if (reviewActionBox) reviewActionBox.style.display = 'block';
+                if (isReviewMode && reviewActionBox) reviewActionBox.style.display = 'block';
                 if (reviewStatusHint) reviewStatusHint.textContent = 'Dokumen belum melampirkan berkas. Silakan berikan catatan evaluasi perbaikan untuk unit.';
                 return;
             } else {
@@ -608,9 +682,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 narasiWrap.style.display = hasRibbon ? 'block' : 'none';
             }
 
-            // Case A: Cloud Link Document (Google Drive / Docs)
+            // Case A: Cloud Link Document (Google Drive / Docs / External Link)
             if (isLinkDoc) {
-                if (headerIcon) headerIcon.className = 'fab fa-google-drive fa-lg text-info';
+                const linkInfo = getExternalLinkInfo(linkUrl);
+                if (headerIcon) headerIcon.className = `${linkInfo.icon} fa-lg`;
                 if (toolbar) toolbar.style.display = 'none';
                 if (pagesContainer) pagesContainer.style.display = 'none';
 
@@ -619,9 +694,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 // Download/External Link Button
                 if (downloadContainer) {
-                    if (isUserLoggedIn || canDownload === 1) {
+                    if ((allowDownload || canAccess === 1) && linkUrl) {
                         downloadContainer.innerHTML = `
-                            <a href="${linkUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-light rounded-pill px-3">
+                            <a href="${escapeHtmlStr(linkUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-light rounded-pill px-3">
                                 <i class="fas fa-arrow-up-right-from-square me-1"></i> Buka di Tab Baru
                             </a>
                         `;
@@ -635,17 +710,26 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
 
                 // Check access permission
-                if (isUserLoggedIn || canAccess === 1) {
+                if ((isUserLoggedIn || canAccess === 1) && linkUrl) {
                     if (accessBadge) {
                         if (isUserLoggedIn) {
                             accessBadge.className = 'badge bg-success bg-opacity-90 text-white rounded-pill px-2.5 py-1 fw-bold';
-                            accessBadge.innerHTML = '<i class="fas fa-unlock me-1"></i> Akses Penuh (Tautan Cloud)';
+                            accessBadge.innerHTML = `<i class="fas fa-unlock me-1"></i> Akses Penuh (${linkInfo.label})`;
                         } else {
                             accessBadge.className = 'badge bg-info bg-opacity-90 text-white rounded-pill px-2.5 py-1';
-                            accessBadge.innerHTML = '<i class="fab fa-google-drive me-1"></i> Dokumen Cloud Publik';
+                            accessBadge.innerHTML = `<i class="${linkInfo.icon} me-1" style="color:inherit !important;"></i> ${linkInfo.label} Publik`;
                         }
                     }
-                    if (totalInfo) totalInfo.textContent = 'Pratinjau Langsung Tautan Cloud';
+                    if (totalInfo) totalInfo.textContent = `Pratinjau Langsung (${linkInfo.label})`;
+
+                    const helpIcon = document.getElementById('pdfIframeHelpIcon');
+                    const helpText = document.getElementById('pdfIframeHelpText');
+                    if (helpIcon) helpIcon.className = linkInfo.icon;
+                    if (helpText) {
+                        helpText.textContent = linkInfo.canEmbedLikely
+                            ? 'Pratinjau tautan cloud. Jika halaman kosong, meminta izin akses, atau gagal termuat, klik Buka di Tab Baru.'
+                            : 'Tautan situs eksternal mungkin memblokir tampilan langsung (embed) demi keamanan situs sumber. Klik Buka di Tab Baru agar terbuka penuh.';
+                    }
 
                     if (iframeWrap && iframeEl) {
                         iframeWrap.style.display = 'flex';
@@ -662,11 +746,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
                         if (isReviewMode && reviewActionBox) {
                             reviewActionBox.style.display = 'block';
-                            if (reviewStatusHint) reviewStatusHint.innerHTML = '<strong class="text-info"><i class="fas fa-check-circle me-1"></i> Tautan Cloud Siap.</strong> Silakan lengkapi keputusan review di bawah.';
+                            if (reviewStatusHint) reviewStatusHint.innerHTML = '<strong class="text-info"><i class="fas fa-check-circle me-1"></i> Tautan Cloud Siap.</strong> Silakan periksa isi tautan (atau buka di tab baru jika diblokir) lalu lengkapi keputusan review di bawah.';
                         }
                     }
                 } else {
-                    // Guest user attempting to access a locked link document
+                    // Guest user attempting to access a locked link document or invalid URL
                     if (accessBadge) {
                         accessBadge.className = 'badge bg-secondary text-white rounded-pill px-2.5 py-1';
                         accessBadge.innerHTML = '<i class="fas fa-lock me-1"></i> Akses Terbatas';
@@ -691,7 +775,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
-            // Case B: Local PDF File
+            // Case B: Local Uploaded File (Any Format)
             if (headerIcon) headerIcon.className = 'fas fa-file-pdf fa-lg text-info';
             if (toolbar) toolbar.style.display = 'flex';
             if (pagesContainer) pagesContainer.style.display = 'flex';
@@ -700,13 +784,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (iframeEl) iframeEl.src = 'about:blank';
             }
 
-            // Configure Download Button for PDF (Only accessible for logged in Unika users)
+            // Configure Download Button (Respects user login OR explicit can_download_public = 1)
             if (downloadContainer) {
                 const curPath = window.location.pathname + window.location.search;
                 const loginUrlWithReturn = `${window.LOGIN_URL || '/login'}?return_url=${encodeURIComponent(curPath)}`;
-                if (isUserLoggedIn) {
+                if (allowDownload) {
                     downloadContainer.innerHTML = `
-                        <a href="${pdfUrl}" target="_blank" download class="btn btn-sm btn-outline-light rounded-pill px-3">
+                        <a href="${escapeHtmlStr(pdfUrl)}" target="_blank" download class="btn btn-sm btn-outline-light rounded-pill px-3">
                             <i class="fas fa-download me-1"></i> Unduh Asli
                         </a>
                     `;
@@ -724,9 +808,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (isUserLoggedIn) {
                     accessBadge.className = 'badge bg-success bg-opacity-90 text-white rounded-pill px-2.5 py-1 fw-bold';
                     accessBadge.innerHTML = '<i class="fas fa-unlock me-1"></i> Akses Penuh (Akun UNIKA)';
+                } else if (hasUnlimitedPreview) {
+                    accessBadge.className = 'badge bg-info bg-opacity-90 text-white rounded-pill px-2.5 py-1 fw-bold';
+                    accessBadge.innerHTML = '<i class="fas fa-unlock-alt me-1"></i> Akses Penuh Publik';
                 } else {
                     accessBadge.className = 'badge bg-light text-primary border rounded-pill px-2.5 py-1 fw-bold';
-                    accessBadge.innerHTML = '<i class="fas fa-lock me-1"></i> Pratinjau Terbatas (1 Hlm)';
+                    accessBadge.innerHTML = `<i class="fas fa-lock me-1"></i> Pratinjau Terbatas (${publicLimit} Hlm)`;
                 }
             }
 
@@ -735,18 +822,21 @@ document.addEventListener('DOMContentLoaded', function () {
             const attrExt = (button.getAttribute('data-file-ext') || '').toLowerCase().replace(/[^a-z0-9]/g, '');
             const fileExtMatch = attrExt || rawUrlExt;
             const fileTypeAttr = (button.getAttribute('data-file-type') || '').toLowerCase();
-            const isImageExt = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'].includes(fileExtMatch);
-            const hasImageInName = /\.(jpe?g|png|webp|gif|bmp)(\s|$|\?|#|\.)/i.test(pdfUrl) || /\.(jpe?g|png|webp|gif|bmp)(\s|$)/i.test(docTitle);
+            const isImageExt = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg', 'avif', 'heic', 'heif'].includes(fileExtMatch);
+            const hasImageInName = /\.(jpe?g|png|webp|gif|bmp|svg|avif|heic|heif)(\s|$|\?|#|\.)/i.test(pdfUrl) || /\.(jpe?g|png|webp|gif|bmp|svg|avif|heic|heif)(\s|$)/i.test(docTitle);
             const isImageFile = isImageExt || fileTypeAttr === 'image' || fileTypeAttr === 'photo' || hasImageInName;
-            const isVideoExt = ['mp4', 'mkv', 'mov', 'webm', 'avi', 'm4a', 'mp3', 'wav'].includes(fileExtMatch);
-            const hasVideoInName = /\.(mp4|mkv|mov|webm|avi|m4a|mp3|wav)(\s|$|\?|#|\.)/i.test(pdfUrl) || /\.(mp4|mkv|mov|webm|avi|m4a|mp3|wav)(\s|$)/i.test(docTitle);
-            const isVideoFile = isVideoExt || fileTypeAttr === 'video' || hasVideoInName;
+            const isAudioExt = ['m4a', 'mp3', 'wav', 'ogg', 'aac', 'flac'].includes(fileExtMatch);
+            const hasAudioInName = /\.(m4a|mp3|wav|ogg|aac|flac)(\s|$|\?|#|\.)/i.test(pdfUrl) || /\.(m4a|mp3|wav|ogg|aac|flac)(\s|$)/i.test(docTitle);
+            const isAudioFile = isAudioExt || fileTypeAttr === 'audio' || hasAudioInName;
+            const isVideoExt = ['mp4', 'mkv', 'mov', 'webm', 'avi', 'm4v', 'ogv'].includes(fileExtMatch);
+            const hasVideoInName = /\.(mp4|mkv|mov|webm|avi|m4v|ogv)(\s|$|\?|#|\.)/i.test(pdfUrl) || /\.(mp4|mkv|mov|webm|avi|m4v|ogv)(\s|$)/i.test(docTitle);
+            const isVideoFile = !isAudioFile && (isVideoExt || fileTypeAttr === 'video' || hasVideoInName);
             const isWordFile = ['docx', 'doc'].includes(fileExtMatch) || fileTypeAttr === 'word' || fileTypeAttr === 'docx';
-            const isExcelFile = ['xlsx', 'xls', 'csv'].includes(fileExtMatch) || fileTypeAttr === 'excel';
-            const isPptFile = ['pptx', 'ppt'].includes(fileExtMatch) || fileTypeAttr === 'ppt' || fileTypeAttr === 'powerpoint';
-            const isTextFile = ['txt', 'md', 'json', 'conf', 'sql', 'xml', 'log'].includes(fileExtMatch) || fileTypeAttr === 'text';
+            const isExcelFile = ['xlsx', 'xls', 'csv', 'ods'].includes(fileExtMatch) || fileTypeAttr === 'excel';
+            const isPptFile = ['pptx', 'ppt', 'odp'].includes(fileExtMatch) || fileTypeAttr === 'ppt' || fileTypeAttr === 'powerpoint';
+            const isTextFile = ['txt', 'md', 'json', 'conf', 'sql', 'xml', 'log', 'yaml', 'yml', 'ini', 'env'].includes(fileExtMatch) || fileTypeAttr === 'text';
             const isArchiveExt = ['zip', 'rar', '7z', 'tar', 'gz'].includes(fileExtMatch) || fileTypeAttr === 'archive';
-            const isOtherNonPdf = !isImageFile && !isVideoFile && !isWordFile && !isExcelFile && !isPptFile && !isTextFile && fileExtMatch !== '' && fileExtMatch !== 'pdf';
+            const isOtherNonPdf = !isImageFile && !isAudioFile && !isVideoFile && !isWordFile && !isExcelFile && !isPptFile && !isTextFile && fileExtMatch !== '' && fileExtMatch !== 'pdf';
 
             function renderGenericDownloadCard(cfg) {
                 const { iconClass, accentBg, badgeBg, tagText, titleText, descText, downloadLabel } = cfg;
@@ -757,17 +847,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 const pageCounter = document.getElementById('pdfPageCounterBadge');
                 if (pageCounter) pageCounter.textContent = (fileExtMatch || 'FILE').toUpperCase();
 
-                const allowDl = isUserLoggedIn || canDownload === 1;
                 const curPath = window.location.pathname + window.location.search;
                 const loginUrlWithReturn = `${window.LOGIN_URL || '/login'}?return_url=${encodeURIComponent(curPath)}`;
 
                 if (accessBadge) {
                     if (isUserLoggedIn) {
                         accessBadge.className = 'badge bg-success bg-opacity-90 text-white rounded-pill px-2.5 py-1 fw-bold';
-                        accessBadge.innerHTML = `<i class="fas fa-unlock me-1"></i> Akses Penuh (${tagText})`;
-                    } else if (allowDl) {
+                        accessBadge.innerHTML = `<i class="fas fa-unlock me-1"></i> Akses Penuh (${escapeHtmlStr(tagText)})`;
+                    } else if (allowDownload) {
                         accessBadge.className = 'badge bg-light text-dark border rounded-pill px-2.5 py-1 fw-bold';
-                        accessBadge.innerHTML = `<i class="fas fa-download me-1"></i> Siap Unduh (${tagText})`;
+                        accessBadge.innerHTML = `<i class="fas fa-download me-1"></i> Siap Unduh (${escapeHtmlStr(tagText)})`;
                     } else {
                         accessBadge.className = 'badge bg-light text-primary border rounded-pill px-2.5 py-1 fw-bold';
                         accessBadge.innerHTML = '<i class="fas fa-lock me-1"></i> Pratinjau Terbatas';
@@ -775,23 +864,27 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
 
                 if (downloadContainer) {
-                    downloadContainer.innerHTML = allowDl
-                        ? `<a href="${pdfUrl}" target="_blank" download class="btn btn-sm btn-outline-light rounded-pill px-3"><i class="fas fa-download me-1"></i> ${downloadLabel}</a>`
+                    downloadContainer.innerHTML = allowDownload
+                        ? `<a href="${escapeHtmlStr(pdfUrl)}" target="_blank" download class="btn btn-sm btn-outline-light rounded-pill px-3"><i class="fas fa-download me-1"></i> ${escapeHtmlStr(downloadLabel)}</a>`
                         : `<a href="${loginUrlWithReturn}" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold text-white bg-scu-blue border-0"><i class="fas fa-lock me-1"></i> Login untuk Unduh</a>`;
                 }
 
                 if (pagesContainer) {
                     pagesContainer.style.display = 'block';
+                    pagesContainer.style.background = '';
+                    pagesContainer.style.padding = '';
+                    pagesContainer.style.justifyContent = '';
+                    pagesContainer.style.alignItems = '';
                     pagesContainer.innerHTML = `
                         <div class="card border-0 shadow-sm rounded-4 p-4 text-center my-5 mx-auto" style="max-width: 540px; background: #ffffff;">
                             <div class="rounded-circle ${accentBg} mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 68px; height: 68px;">
                                 <i class="${iconClass} fa-2x"></i>
                             </div>
-                            <h5 class="fw-bold text-dark mb-1 text-break">${titleText}</h5>
-                            <span class="badge ${badgeBg} rounded-pill px-3 py-1 my-2 fw-bold" style="font-size:0.75rem;">${tagText}</span>
-                            <p class="text-muted small mb-4" style="line-height:1.6;">${descText}</p>
-                            ${allowDl
-                                ? `<a href="${pdfUrl}" target="_blank" download class="btn btn-primary rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-download"></i> ${downloadLabel}</a>`
+                            <h5 class="fw-bold text-dark mb-1 text-break">${escapeHtmlStr(titleText)}</h5>
+                            <span class="badge ${badgeBg} rounded-pill px-3 py-1 my-2 fw-bold" style="font-size:0.75rem;">${escapeHtmlStr(tagText)}</span>
+                            <p class="text-muted small mb-4" style="line-height:1.6;">${escapeHtmlStr(descText)}</p>
+                            ${allowDownload
+                                ? `<a href="${escapeHtmlStr(pdfUrl)}" target="_blank" download class="btn btn-primary rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-download"></i> ${escapeHtmlStr(downloadLabel)}</a>`
                                 : `<a href="${loginUrlWithReturn}" class="btn btn-primary bg-scu-blue border-0 rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-lock"></i> Masuk Akun UNIKA untuk Mengunduh</a>`
                             }
                         </div>
@@ -800,7 +893,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 if (isReviewMode && reviewActionBox) {
                     reviewActionBox.style.display = 'block';
-                    if (reviewStatusHint) reviewStatusHint.innerHTML = `<strong class="text-info"><i class="fas fa-check-circle me-1"></i> ${tagText} Siap.</strong> Silakan unduh berkas jika perlu lalu lengkapi keputusan review di bawah.`;
+                    if (reviewStatusHint) reviewStatusHint.innerHTML = `<strong class="text-info"><i class="fas fa-check-circle me-1"></i> ${escapeHtmlStr(tagText)} Siap.</strong> Silakan unduh berkas jika perlu lalu lengkapi keputusan review di bawah.`;
                 }
             }
 
@@ -818,6 +911,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (isUserLoggedIn) {
                         accessBadge.className = 'badge bg-success bg-opacity-90 text-white rounded-pill px-2.5 py-1 fw-bold';
                         accessBadge.innerHTML = '<i class="fas fa-unlock me-1"></i> Akses Penuh (Akun UNIKA)';
+                    } else if (allowDownload) {
+                        accessBadge.className = 'badge bg-warning bg-opacity-20 text-warning border border-warning border-opacity-25 rounded-pill px-2.5 py-1 fw-bold';
+                        accessBadge.innerHTML = '<i class="fas fa-image me-1"></i> Gambar Publik (Siap Unduh)';
                     } else {
                         accessBadge.className = 'badge bg-warning bg-opacity-20 text-warning border border-warning border-opacity-25 rounded-pill px-2.5 py-1 fw-bold';
                         accessBadge.innerHTML = '<i class="fas fa-image me-1"></i> Foto / Gambar Digital';
@@ -827,9 +923,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (downloadContainer) {
                     const curPath = window.location.pathname + window.location.search;
                     const loginUrlWithReturn = `${window.LOGIN_URL || '/login'}?return_url=${encodeURIComponent(curPath)}`;
-                    if (isUserLoggedIn) {
+                    if (allowDownload) {
                         downloadContainer.innerHTML = `
-                            <a href="${url}" target="_blank" download class="btn btn-sm btn-outline-light rounded-pill px-3">
+                            <a href="${escapeHtmlStr(url)}" target="_blank" download class="btn btn-sm btn-outline-light rounded-pill px-3">
                                 <i class="fas fa-download me-1"></i> Unduh Asli
                             </a>
                         `;
@@ -847,16 +943,102 @@ document.addEventListener('DOMContentLoaded', function () {
                     pagesContainer.style.background = '#0F172A';
                     pagesContainer.innerHTML = `
                         <div class="d-flex justify-content-center align-items-center w-100 p-3" style="min-height: 65vh;">
-                            <img id="pdfViewerImage" src="${url}" alt="${title}" 
+                            <img id="pdfViewerImage" src="${escapeHtmlStr(url)}" alt="${escapeHtmlStr(title)}" 
                                  class="img-fluid rounded-3 shadow-lg" 
                                  style="max-width: 95%; max-height: 82vh; object-fit: contain; transition: transform 0.2s ease; border: 1px solid rgba(255,255,255,0.2);" />
                         </div>
                     `;
+                    const imgEl = document.getElementById('pdfViewerImage');
+                    if (imgEl) {
+                        imgEl.onerror = function() {
+                            renderGenericDownloadCard({
+                                iconClass: 'fas fa-file-image text-warning',
+                                accentBg: 'bg-warning bg-opacity-10 text-warning',
+                                badgeBg: 'bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25',
+                                tagText: `Gambar (.${(fileExtMatch || 'IMG').toUpperCase()})`,
+                                titleText: title,
+                                descText: 'Peramban tidak dapat menampilkan pratinjau format gambar ini secara langsung. Silakan unduh berkas untuk membukanya.',
+                                downloadLabel: 'Unduh Gambar'
+                            });
+                        };
+                    }
                 }
 
                 if (isReviewMode && reviewActionBox) {
                     reviewActionBox.style.display = 'block';
                     if (reviewStatusHint) reviewStatusHint.innerHTML = '<strong class="text-info"><i class="fas fa-check-circle me-1"></i> Foto Siap.</strong> Silakan lengkapi keputusan review di bawah.';
+                }
+            }
+
+            function renderAudioDirectPreview(url, title) {
+                if (headerIcon) headerIcon.className = 'fas fa-file-audio fa-lg text-info';
+                if (loadingIndicator) loadingIndicator.style.display = 'none';
+                if (totalInfo) totalInfo.textContent = 'Pemutar Audio (' + (fileExtMatch.toUpperCase() || 'AUDIO') + ')';
+                const pageCounter = document.getElementById('pdfPageCounterBadge');
+                if (pageCounter) pageCounter.textContent = 'Audio Playback';
+                if (toolbar) toolbar.style.display = 'none';
+
+                if (accessBadge) {
+                    if (isUserLoggedIn) {
+                        accessBadge.className = 'badge bg-success bg-opacity-90 text-white rounded-pill px-2.5 py-1 fw-bold';
+                        accessBadge.innerHTML = '<i class="fas fa-unlock me-1"></i> Akses Penuh (Akun UNIKA)';
+                    } else if (allowDownload) {
+                        accessBadge.className = 'badge bg-info bg-opacity-90 text-white rounded-pill px-2.5 py-1 fw-bold';
+                        accessBadge.innerHTML = '<i class="fas fa-music me-1"></i> Audio Publik (Siap Unduh)';
+                    } else {
+                        accessBadge.className = 'badge bg-light text-info border rounded-pill px-2.5 py-1 fw-bold';
+                        accessBadge.innerHTML = '<i class="fas fa-music me-1"></i> Pemutaran Audio';
+                    }
+                }
+
+                if (downloadContainer) {
+                    const curPath = window.location.pathname + window.location.search;
+                    const loginUrlWithReturn = `${window.LOGIN_URL || '/login'}?return_url=${encodeURIComponent(curPath)}`;
+                    downloadContainer.innerHTML = allowDownload
+                        ? `<a href="${escapeHtmlStr(url)}" target="_blank" download class="btn btn-sm btn-outline-light rounded-pill px-3"><i class="fas fa-download me-1"></i> Unduh Audio Asli</a>`
+                        : `<a href="${loginUrlWithReturn}" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold text-white bg-scu-blue border-0"><i class="fas fa-lock me-1"></i> Login untuk Unduh</a>`;
+                }
+
+                if (pagesContainer) {
+                    pagesContainer.style.display = 'flex';
+                    pagesContainer.style.background = '#0F172A';
+                    pagesContainer.style.padding = '1.5rem';
+                    pagesContainer.style.justifyContent = 'center';
+                    pagesContainer.style.alignItems = 'center';
+                    pagesContainer.innerHTML = `
+                        <div class="card border-0 shadow-lg rounded-4 p-4 text-center mx-auto my-4" style="max-width: 560px; width: 95%; background: #ffffff;">
+                            <div class="rounded-circle bg-info bg-opacity-10 text-info mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 68px; height: 68px;">
+                                <i class="fas fa-file-audio fa-2x"></i>
+                            </div>
+                            <h5 class="fw-bold text-dark mb-1 text-break">${escapeHtmlStr(title)}</h5>
+                            <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 rounded-pill px-3 py-1 my-2 fw-bold" style="font-size:0.75rem;">Audio (.${escapeHtmlStr((fileExtMatch || 'AUDIO').toUpperCase())})</span>
+                            <audio id="pdfViewerAudio" controls preload="metadata" class="w-100 my-3">
+                                <source src="${escapeHtmlStr(url)}">
+                                Browser Anda tidak mendukung pemutar audio HTML5.
+                            </audio>
+                            <div class="text-muted small">Gunakan kontrol pemutar di atas untuk mendengarkan rekaman audio secara langsung.</div>
+                        </div>
+                    `;
+                    const audioEl = document.getElementById('pdfViewerAudio');
+                    const srcEl = audioEl ? audioEl.querySelector('source') : null;
+                    const onAudioFail = function() {
+                        renderGenericDownloadCard({
+                            iconClass: 'fas fa-file-audio text-info',
+                            accentBg: 'bg-info bg-opacity-10 text-info',
+                            badgeBg: 'bg-info bg-opacity-10 text-info border border-info border-opacity-25',
+                            tagText: `Audio (.${(fileExtMatch || 'AUDIO').toUpperCase()})`,
+                            titleText: title,
+                            descText: 'Format audio ini tidak didukung pemutar browser secara langsung. Silakan unduh berkas untuk memutarnya di perangkat Anda.',
+                            downloadLabel: 'Unduh Berkas Audio'
+                        });
+                    };
+                    if (audioEl) audioEl.onerror = onAudioFail;
+                    if (srcEl) srcEl.onerror = onAudioFail;
+                }
+
+                if (isReviewMode && reviewActionBox) {
+                    reviewActionBox.style.display = 'block';
+                    if (reviewStatusHint) reviewStatusHint.innerHTML = '<strong class="text-info"><i class="fas fa-check-circle me-1"></i> Audio Siap.</strong> Silakan dengarkan rekaman lalu lengkapi keputusan review di bawah.';
                 }
             }
 
@@ -872,6 +1054,12 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (isUserLoggedIn) {
                         accessBadge.className = 'badge bg-success bg-opacity-90 text-white rounded-pill px-2.5 py-1 fw-bold';
                         accessBadge.innerHTML = '<i class="fas fa-unlock me-1"></i> Akses Penuh (Akun UNIKA)';
+                    } else if (allowDownload) {
+                        accessBadge.className = 'badge rounded-pill px-2.5 py-1 fw-bold';
+                        accessBadge.style.background = '#EDE9FE';
+                        accessBadge.style.color = '#7C3AED';
+                        accessBadge.style.border = '1px solid #DDD6FE';
+                        accessBadge.innerHTML = '<i class="fas fa-video me-1"></i> Video Publik (Siap Unduh)';
                     } else {
                         accessBadge.className = 'badge rounded-pill px-2.5 py-1 fw-bold';
                         accessBadge.style.background = '#EDE9FE';
@@ -884,9 +1072,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (downloadContainer) {
                     const curPath = window.location.pathname + window.location.search;
                     const loginUrlWithReturn = `${window.LOGIN_URL || '/login'}?return_url=${encodeURIComponent(curPath)}`;
-                    if (isUserLoggedIn) {
+                    if (allowDownload) {
                         downloadContainer.innerHTML = `
-                            <a href="${url}" target="_blank" download class="btn btn-sm btn-outline-light rounded-pill px-3">
+                            <a href="${escapeHtmlStr(url)}" target="_blank" download class="btn btn-sm btn-outline-light rounded-pill px-3">
                                 <i class="fas fa-download me-1"></i> Unduh Video Asli
                             </a>
                         `;
@@ -908,7 +1096,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     pagesContainer.innerHTML = `
                         <div class="d-flex flex-column justify-content-center align-items-center w-100" style="min-height: 65vh;">
                             <video id="pdfViewerVideo" controls autoplay playsinline class="rounded-3 shadow-lg" style="max-width: 95%; max-height: 80vh; outline: none; border: 1px solid rgba(255,255,255,0.15); background: #000;">
-                                <source src="${url}">
+                                <source src="${escapeHtmlStr(url)}">
                                 Browser Anda tidak mendukung pemutar video HTML5. Silakan unduh berkas untuk menonton.
                             </video>
                             <div class="mt-2 text-white-50 small d-flex align-items-center gap-2">
@@ -916,7 +1104,32 @@ document.addEventListener('DOMContentLoaded', function () {
                             </div>
                         </div>
                     `;
+                    const videoEl = document.getElementById('pdfViewerVideo');
+                    const srcEl = videoEl ? videoEl.querySelector('source') : null;
+                    const onVideoFail = function() {
+                        renderGenericDownloadCard({
+                            iconClass: 'fas fa-file-video text-purple',
+                            accentBg: 'bg-primary bg-opacity-10 text-primary',
+                            badgeBg: 'bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25',
+                            tagText: `Video (.${(fileExtMatch || 'VIDEO').toUpperCase()})`,
+                            titleText: title,
+                            descText: 'Format atau codec video ini tidak dapat diputar langsung oleh browser. Silakan unduh berkas untuk memutarnya dengan VLC / pemutar media di perangkat Anda.',
+                            downloadLabel: 'Unduh Berkas Video'
+                        });
+                    };
+                    if (videoEl) videoEl.onerror = onVideoFail;
+                    if (srcEl) srcEl.onerror = onVideoFail;
                 }
+
+                if (isReviewMode && reviewActionBox) {
+                    reviewActionBox.style.display = 'block';
+                    if (reviewStatusHint) reviewStatusHint.innerHTML = '<strong class="text-info"><i class="fas fa-check-circle me-1"></i> Video Siap.</strong> Silakan tonton video lalu lengkapi keputusan review di bawah.';
+                }
+            }
+
+            if (isAudioFile) {
+                renderAudioDirectPreview(pdfUrl, docTitle);
+                return;
             }
 
             if (isVideoFile) {
@@ -933,24 +1146,27 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (headerIcon) headerIcon.className = 'fas fa-file-word fa-lg text-primary';
                 if (totalInfo) totalInfo.textContent = 'Dokumen Microsoft Word (' + fileExtMatch.toUpperCase() + ')';
                 const pageCounter = document.getElementById('pdfPageCounterBadge');
-                if (pageCounter) pageCounter.textContent = 'Word (.docx)';
+                if (pageCounter) pageCounter.textContent = 'Word (.' + (fileExtMatch || 'docx') + ')';
 
                 if (accessBadge) {
                     if (isUserLoggedIn) {
                         accessBadge.className = 'badge bg-success bg-opacity-90 text-white rounded-pill px-2.5 py-1 fw-bold';
                         accessBadge.innerHTML = '<i class="fas fa-unlock me-1"></i> Akses Penuh (Akun UNIKA)';
+                    } else if (hasUnlimitedPreview) {
+                        accessBadge.className = 'badge bg-info bg-opacity-90 text-white rounded-pill px-2.5 py-1 fw-bold';
+                        accessBadge.innerHTML = '<i class="fas fa-unlock-alt me-1"></i> Akses Penuh Publik';
                     } else {
                         accessBadge.className = 'badge bg-light text-primary border rounded-pill px-2.5 py-1 fw-bold';
-                        accessBadge.innerHTML = '<i class="fas fa-lock me-1"></i> Pratinjau Terbatas (1 Hlm)';
+                        accessBadge.innerHTML = `<i class="fas fa-lock me-1"></i> Pratinjau Terbatas (${publicLimit} Hlm)`;
                     }
                 }
 
                 if (downloadContainer) {
                     const curPath = window.location.pathname + window.location.search;
                     const loginUrlWithReturn = `${window.LOGIN_URL || '/login'}?return_url=${encodeURIComponent(curPath)}`;
-                    if (isUserLoggedIn) {
+                    if (allowDownload) {
                         downloadContainer.innerHTML = `
-                            <a href="${pdfUrl}" target="_blank" download class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm">
+                            <a href="${escapeHtmlStr(pdfUrl)}" target="_blank" download class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm">
                                 <i class="fas fa-download me-1"></i> Unduh Berkas Word
                             </a>
                         `;
@@ -966,7 +1182,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 function renderWordFallback(container) {
                     if (loadingIndicator) loadingIndicator.style.display = 'none';
                     if (!container) return;
-                    const allowDl = isUserLoggedIn || canDownload === 1;
                     const curPath = window.location.pathname + window.location.search;
                     const loginUrlWithReturn = `${window.LOGIN_URL || '/login'}?return_url=${encodeURIComponent(curPath)}`;
                     container.style.display = 'block';
@@ -975,11 +1190,11 @@ document.addEventListener('DOMContentLoaded', function () {
                             <div class="rounded-circle bg-primary bg-opacity-10 text-primary mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 64px; height: 64px;">
                                 <i class="fas fa-file-word fa-2x"></i>
                             </div>
-                            <h5 class="fw-bold text-dark mb-1 text-break">${docTitle}</h5>
-                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1 my-2" style="font-size:0.75rem;">Berkas Microsoft Word (.${(fileExtMatch || 'DOC').toUpperCase()})</span>
+                            <h5 class="fw-bold text-dark mb-1 text-break">${escapeHtmlStr(docTitle)}</h5>
+                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1 my-2" style="font-size:0.75rem;">Berkas Microsoft Word (.${escapeHtmlStr((fileExtMatch || 'DOC').toUpperCase())})</span>
                             <p class="text-muted small mb-4" style="line-height:1.6;">Dokumen mutu ini berformat Microsoft Word. Anda dapat langsung mengunduhnya untuk dibuka dan diedit menggunakan Microsoft Word, Google Docs, atau LibreOffice.</p>
-                            ${allowDl
-                                ? `<a href="${pdfUrl}" download class="btn btn-primary rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-download"></i> Unduh Berkas Word</a>`
+                            ${allowDownload
+                                ? `<a href="${escapeHtmlStr(pdfUrl)}" download class="btn btn-primary rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-download"></i> Unduh Berkas Word</a>`
                                 : `<a href="${loginUrlWithReturn}" class="btn btn-primary bg-scu-blue border-0 rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-lock"></i> Masuk untuk Mengunduh</a>`
                             }
                         </div>
@@ -1048,9 +1263,10 @@ document.addEventListener('DOMContentLoaded', function () {
                                         }
                                     });
 
-                                    // If not logged in as Unika account, restrict to page 1 only!
-                                    if (!isUserLoggedIn && sections.length > 1) {
-                                        for (let i = 1; i < sections.length; i++) {
+                                    // Restrict pages when publicLimit > 0 and user is not logged in
+                                    const maxWordPages = hasUnlimitedPreview ? sections.length : Math.max(1, publicLimit);
+                                    if (!hasUnlimitedPreview && sections.length > maxWordPages) {
+                                        for (let i = maxWordPages; i < sections.length; i++) {
                                             sections[i].style.display = 'none';
                                         }
 
@@ -1063,9 +1279,9 @@ document.addEventListener('DOMContentLoaded', function () {
                                             <div class="lock-icon-circle mx-auto mb-3 d-inline-flex align-items-center justify-content-center bg-white bg-opacity-10 text-info rounded-circle" style="width: 58px; height: 58px;">
                                                 <i class="fas fa-shield-halved fa-2x"></i>
                                             </div>
-                                            <h5 class="fw-bold text-white mb-2">Pratinjau Dibatasi (Halaman 1 dari ${sections.length})</h5>
+                                            <h5 class="fw-bold text-white mb-2">Pratinjau Dibatasi (Halaman 1${maxWordPages > 1 ? ' - ' + maxWordPages : ''} dari ${sections.length})</h5>
                                             <p class="text-white text-opacity-75 mx-auto mb-3" style="max-width: 480px; font-size: 0.85rem; line-height: 1.6;">
-                                                Anda hanya dapat melihat halaman pertama sebagai pratinjau publik. Silakan masuk menggunakan akun resmi <strong>@unika.ac.id</strong> untuk membaca seluruh halaman secara lengkap dan mengunduh berkas asli.
+                                                Anda hanya dapat melihat ${maxWordPages} halaman pertama sebagai pratinjau publik. Silakan masuk menggunakan akun resmi <strong>@unika.ac.id</strong> untuk membaca seluruh halaman secara lengkap dan mengunduh berkas asli.
                                             </p>
                                             <div class="d-flex flex-wrap justify-content-center gap-2 mt-2">
                                                 <a href="${loginUrl}" class="btn btn-primary rounded-pill px-4 py-2 fw-bold text-white shadow-sm bg-scu-blue border-0">
@@ -1077,13 +1293,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
                                         const pageCounter = document.getElementById('pdfPageCounterBadge');
                                         if (pageCounter) {
-                                            pageCounter.textContent = `1 / ${sections.length} Hlm (Dibatasi)`;
+                                            pageCounter.textContent = `${maxWordPages} / ${sections.length} Hlm (Dibatasi)`;
                                         }
 
                                         if (totalInfo) {
                                             totalInfo.textContent = isLandscapeDoc
-                                                ? 'Dokumen Word (Kertas Landscape / Mendatar) - Halaman 1 Saja'
-                                                : 'Dokumen Word (Kertas Portrait / Tegak) - Halaman 1 Saja';
+                                                ? `Dokumen Word (Kertas Landscape) - ${maxWordPages} Hlm Saja`
+                                                : `Dokumen Word (Kertas Portrait) - ${maxWordPages} Hlm Saja`;
                                         }
                                     } else {
                                         const pageCounter = document.getElementById('pdfPageCounterBadge');
@@ -1127,14 +1343,17 @@ document.addEventListener('DOMContentLoaded', function () {
             if (isExcelFile) {
                 if (headerIcon) headerIcon.className = 'fas fa-file-excel fa-lg text-success';
                 if (toolbar) toolbar.style.display = 'none';
-                if (totalInfo) totalInfo.textContent = 'Lembar Kerja Microsoft Excel (' + fileExtMatch.toUpperCase() + ')';
+                if (totalInfo) totalInfo.textContent = 'Lembar Kerja Spreadsheet (' + fileExtMatch.toUpperCase() + ')';
                 const pageCounter = document.getElementById('pdfPageCounterBadge');
-                if (pageCounter) pageCounter.textContent = 'Spreadsheet (.xlsx)';
+                if (pageCounter) pageCounter.textContent = `Spreadsheet (.${(fileExtMatch || 'xlsx').toUpperCase()})`;
 
                 if (accessBadge) {
                     if (isUserLoggedIn) {
                         accessBadge.className = 'badge bg-success bg-opacity-90 text-white rounded-pill px-2.5 py-1 fw-bold';
                         accessBadge.innerHTML = '<i class="fas fa-unlock me-1"></i> Akses Penuh (Akun Terdaftar)';
+                    } else if (hasUnlimitedPreview) {
+                        accessBadge.className = 'badge bg-info bg-opacity-90 text-white rounded-pill px-2.5 py-1 fw-bold';
+                        accessBadge.innerHTML = '<i class="fas fa-unlock-alt me-1"></i> Akses Penuh Publik';
                     } else {
                         accessBadge.className = 'badge bg-light text-success border rounded-pill px-2.5 py-1 fw-bold';
                         accessBadge.innerHTML = '<i class="fas fa-lock me-1"></i> Pratinjau Terbatas';
@@ -1144,9 +1363,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (downloadContainer) {
                     const curPath = window.location.pathname + window.location.search;
                     const loginUrlWithReturn = `${window.LOGIN_URL || '/login'}?return_url=${encodeURIComponent(curPath)}`;
-                    if (isUserLoggedIn) {
+                    if (allowDownload) {
                         downloadContainer.innerHTML = `
-                            <a href="${pdfUrl}" target="_blank" download class="btn btn-sm btn-success rounded-pill px-3 shadow-sm">
+                            <a href="${escapeHtmlStr(pdfUrl)}" target="_blank" download class="btn btn-sm btn-success rounded-pill px-3 shadow-sm">
                                 <i class="fas fa-download me-1"></i> Unduh Berkas Excel
                             </a>
                         `;
@@ -1162,7 +1381,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 function renderExcelFallback(container) {
                     if (loadingIndicator) loadingIndicator.style.display = 'none';
                     if (!container) return;
-                    const allowDl = isUserLoggedIn || canDownload === 1;
                     const curPath = window.location.pathname + window.location.search;
                     const loginUrlWithReturn = `${window.LOGIN_URL || '/login'}?return_url=${encodeURIComponent(curPath)}`;
                     container.style.display = 'block';
@@ -1171,11 +1389,11 @@ document.addEventListener('DOMContentLoaded', function () {
                             <div class="rounded-circle bg-success bg-opacity-10 text-success mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 64px; height: 64px;">
                                 <i class="fas fa-file-excel fa-2x"></i>
                             </div>
-                            <h5 class="fw-bold text-dark mb-1 text-break">${docTitle}</h5>
-                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1 my-2" style="font-size:0.75rem;">Berkas Spreadsheet (.${(fileExtMatch || 'XLSX').toUpperCase()})</span>
+                            <h5 class="fw-bold text-dark mb-1 text-break">${escapeHtmlStr(docTitle)}</h5>
+                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1 my-2" style="font-size:0.75rem;">Berkas Spreadsheet (.${escapeHtmlStr((fileExtMatch || 'XLSX').toUpperCase())})</span>
                             <p class="text-muted small mb-4" style="line-height:1.6;">Dokumen mutu ini berformat Spreadsheet / Excel. Anda dapat langsung mengunduhnya untuk dibuka menggunakan Microsoft Excel, Google Sheets, atau LibreOffice Calc.</p>
-                            ${allowDl
-                                ? `<a href="${pdfUrl}" download class="btn btn-success rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-download"></i> Unduh Berkas Excel</a>`
+                            ${allowDownload
+                                ? `<a href="${escapeHtmlStr(pdfUrl)}" download class="btn btn-success rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-download"></i> Unduh Berkas Spreadsheet</a>`
                                 : `<a href="${loginUrlWithReturn}" class="btn btn-primary bg-scu-blue border-0 rounded-pill px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2 justify-content-center mx-auto"><i class="fas fa-lock"></i> Masuk untuk Mengunduh</a>`
                             }
                         </div>
@@ -1210,7 +1428,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 if (sheetNames.length > 1) {
                                     tabsHtml = '<div class="d-flex align-items-center gap-1.5 mb-3 flex-wrap bg-dark p-2 rounded-3">';
                                     sheetNames.forEach((sName, idx) => {
-                                        tabsHtml += `<button type="button" class="btn btn-xs rounded-pill px-3 py-1.5 fw-semibold sheet-tab-btn ${idx === 0 ? 'btn-success text-white' : 'btn-outline-light text-white'}" onclick="switchExcelSheet('${sName.replace(/'/g, "\\'")}', this)">${sName}</button>`;
+                                        tabsHtml += `<button type="button" class="btn btn-xs rounded-pill px-3 py-1.5 fw-semibold sheet-tab-btn ${idx === 0 ? 'btn-success text-white' : 'btn-outline-light text-white'}" data-sheet-index="${idx}">${escapeHtmlStr(sName)}</button>`;
                                     });
                                     tabsHtml += '</div>';
                                 }
@@ -1239,40 +1457,50 @@ document.addEventListener('DOMContentLoaded', function () {
                                     const contentEl = document.getElementById('excelSheetContentContainer');
                                     const noticeEl = document.getElementById('excelLockedNoticeContainer');
 
-                                    if (!isUserLoggedIn) {
-                                        // Restrict rows for public/unauthenticated guests
+                                    if (!hasUnlimitedPreview) {
+                                        // Restrict rows when public preview limit is enabled
                                         const tempDiv = document.createElement('div');
                                         tempDiv.innerHTML = htmlTable;
                                         const trs = tempDiv.querySelectorAll('tr');
-                                        const maxRows = 15;
+                                        const maxRows = Math.max(15, publicLimit * 15);
                                         if (trs.length > maxRows) {
                                             for (let r = maxRows; r < trs.length; r++) {
                                                 trs[r].remove();
                                             }
+                                            const curPath = window.location.pathname + window.location.search;
+                                            const loginUrl = `${window.LOGIN_URL || '/login'}?return_url=${encodeURIComponent(curPath)}`;
+                                            noticeEl.innerHTML = `
+                                                <div class="p-4 text-center rounded-4 shadow-lg my-3" style="background: linear-gradient(135deg, #0A192F 0%, #1E3E62 50%, #1E293B 100%); border: 1px solid rgba(255,255,255,0.15); color: #ffffff;">
+                                                    <div class="lock-icon-circle mx-auto mb-2.5 d-inline-flex align-items-center justify-content-center bg-white bg-opacity-10 text-info rounded-circle" style="width: 52px; height: 52px;">
+                                                        <i class="fas fa-shield-halved fa-lg"></i>
+                                                    </div>
+                                                    <h5 class="fw-bold text-white mb-2">Pratinjau Spreadsheet Dibatasi (${maxRows} Baris Pertama)</h5>
+                                                    <p class="text-white text-opacity-75 mx-auto mb-3" style="max-width: 480px; font-size: 0.85rem; line-height: 1.6;">
+                                                        Dokumen spreadsheet ini memiliki ${trs.length} baris data. Masuk menggunakan akun terdaftar atau civitas akademika untuk membuka seluruh baris dan mengunduh berkas lengkap.
+                                                    </p>
+                                                    <a href="${loginUrl}" class="btn btn-primary rounded-pill px-4 py-2 fw-bold text-white shadow-sm bg-scu-blue border-0">
+                                                        <i class="fas fa-right-to-bracket me-1.5"></i> Masuk Sekarang
+                                                    </a>
+                                                </div>
+                                            `;
+                                        } else {
+                                            noticeEl.innerHTML = '';
                                         }
                                         contentEl.innerHTML = tempDiv.innerHTML;
-
-                                        const curPath = window.location.pathname + window.location.search;
-                                        const loginUrl = `${window.LOGIN_URL || '/login'}?return_url=${encodeURIComponent(curPath)}`;
-                                        noticeEl.innerHTML = `
-                                            <div class="p-4 text-center rounded-4 shadow-lg my-3" style="background: linear-gradient(135deg, #0A192F 0%, #1E3E62 50%, #1E293B 100%); border: 1px solid rgba(255,255,255,0.15); color: #ffffff;">
-                                                <div class="lock-icon-circle mx-auto mb-2.5 d-inline-flex align-items-center justify-content-center bg-white bg-opacity-10 text-info rounded-circle" style="width: 52px; height: 52px;">
-                                                    <i class="fas fa-shield-halved fa-lg"></i>
-                                                </div>
-                                                <h5 class="fw-bold text-white mb-2">Pratinjau Spreadsheet Dibatasi (${maxRows} Baris Pertama)</h5>
-                                                <p class="text-white text-opacity-75 mx-auto mb-3" style="max-width: 480px; font-size: 0.85rem; line-height: 1.6;">
-                                                    Dokumen spreadsheet ini memiliki data lengkap. Masuk menggunakan akun terdaftar atau civitas akademika untuk membuka seluruh baris dan mengunduh berkas lengkap.
-                                                </p>
-                                                <a href="${loginUrl}" class="btn btn-primary rounded-pill px-4 py-2 fw-bold text-white shadow-sm bg-scu-blue border-0">
-                                                    <i class="fas fa-right-to-bracket me-1.5"></i> Masuk Sekarang
-                                                </a>
-                                            </div>
-                                        `;
                                     } else {
                                         contentEl.innerHTML = htmlTable;
                                         noticeEl.innerHTML = '';
                                     }
                                 };
+
+                                pagesContainer.querySelectorAll('.sheet-tab-btn').forEach(btn => {
+                                    btn.addEventListener('click', function() {
+                                        const idx = parseInt(this.getAttribute('data-sheet-index'), 10);
+                                        if (!isNaN(idx) && sheetNames[idx] !== undefined) {
+                                            window.switchExcelSheet(sheetNames[idx], this);
+                                        }
+                                    });
+                                });
 
                                 window.switchExcelSheet(sheetNames[0], null);
                                 if (isReviewMode && reviewActionBox) {
@@ -1319,13 +1547,18 @@ document.addEventListener('DOMContentLoaded', function () {
                         if (loadingIndicator) loadingIndicator.style.display = 'none';
                         if (pagesContainer) {
                             pagesContainer.style.display = 'block';
-                            const escaped = txt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                            const previewTxt = (!isUserLoggedIn && escaped.length > 2500) ? escaped.slice(0, 2500) + '\n\n... [Terbatas untuk Pratinjau Publik]' : escaped;
+                            pagesContainer.style.background = '';
+                            pagesContainer.style.padding = '';
+                            const escaped = escapeHtmlStr(txt);
+                            const maxChars = hasUnlimitedPreview ? escaped.length : Math.max(2500, publicLimit * 2500);
+                            const previewTxt = (!hasUnlimitedPreview && escaped.length > maxChars)
+                                ? escaped.slice(0, maxChars) + '\n\n... [Terbatas untuk Pratinjau Publik]'
+                                : escaped;
                             pagesContainer.innerHTML = `
                                 <div class="card border-0 shadow-sm rounded-4 mx-auto my-4 overflow-hidden" style="max-width: 900px; width: 95%; background: #ffffff;">
                                     <div class="px-4 py-3 border-bottom bg-light d-flex align-items-center justify-content-between gap-2 flex-wrap">
-                                        <span class="fw-bold text-dark small"><i class="fas fa-file-code text-primary me-1.5"></i>${docTitle}</span>
-                                        <span class="badge bg-dark text-white rounded-pill px-2.5 py-1" style="font-size:0.7rem;">${fileExtMatch.toUpperCase()}</span>
+                                        <span class="fw-bold text-dark small"><i class="fas fa-file-code text-primary me-1.5"></i>${escapeHtmlStr(docTitle)}</span>
+                                        <span class="badge bg-dark text-white rounded-pill px-2.5 py-1" style="font-size:0.7rem;">${escapeHtmlStr(fileExtMatch.toUpperCase())}</span>
                                     </div>
                                     <pre class="p-4 m-0 small text-dark" style="white-space: pre-wrap; word-break: break-word; max-height: 68vh; overflow: auto; font-family: Consolas, monospace; font-size: 0.84rem; line-height: 1.55;">${previewTxt}</pre>
                                 </div>
@@ -1406,14 +1639,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 currentPdfDoc = pdfDoc;
                 const totalPages = pdfDoc.numPages;
 
-                if (!isUserLoggedIn) {
-                    currentRenderLimit = Math.min(totalPages, 1);
+                if (!hasUnlimitedPreview && publicLimit > 0) {
+                    currentRenderLimit = Math.min(totalPages, publicLimit);
                 } else {
                     currentRenderLimit = totalPages;
                 }
 
                 if (totalInfo) {
-                    totalInfo.textContent = (isUserLoggedIn || publicLimit === 0 || currentRenderLimit === totalPages)
+                    totalInfo.textContent = (hasUnlimitedPreview || currentRenderLimit === totalPages)
                         ? `${totalPages} Halaman Lengkap (Akses Penuh)`
                         : `Menampilkan ${currentRenderLimit} dari total ${totalPages} Halaman`;
                 }
@@ -1429,8 +1662,12 @@ document.addEventListener('DOMContentLoaded', function () {
             }).catch(function (error) {
                 console.error('Error loading PDF:', error);
                 
-                // Fallback auto-recovery: check if the file is actually video or image before showing error
-                if (isVideoFile || /\.(mp4|mkv|mov|webm|avi|m4a)/i.test(pdfUrl)) {
+                // Fallback auto-recovery: check if the file is actually audio, video, or image before showing download card
+                if (isAudioFile || /\.(m4a|mp3|wav|ogg|aac|flac)(\s|$|\?)/i.test(pdfUrl)) {
+                    renderAudioDirectPreview(pdfUrl, docTitle);
+                    return;
+                }
+                if (isVideoFile || /\.(mp4|mkv|mov|webm|avi|m4v|ogv)(\s|$|\?)/i.test(pdfUrl)) {
                     renderVideoDirectPreview(pdfUrl, docTitle);
                     return;
                 }
@@ -1503,24 +1740,26 @@ document.addEventListener('DOMContentLoaded', function () {
             window._currentPdfIsReviewMode = false;
 
             const pagesContainer = document.getElementById('pdfPagesContainer');
-            const activeVideo = pagesContainer ? pagesContainer.querySelector('video') : null;
-            if (activeVideo) {
-                try {
-                    activeVideo.pause();
-                    activeVideo.removeAttribute('src');
-                    activeVideo.load();
-                } catch(e) {}
+            const lockedBanner = document.getElementById('pdfLockedBanner');
+            if (lockedBanner && pagesContainer && lockedBanner.parentElement === pagesContainer) {
+                pagesContainer.after(lockedBanner);
             }
             if (pagesContainer) {
+                pagesContainer.querySelectorAll('video, audio').forEach(mediaEl => {
+                    try {
+                        mediaEl.pause();
+                        mediaEl.removeAttribute('src');
+                        mediaEl.load();
+                    } catch(e) {}
+                });
                 pagesContainer.innerHTML = '';
-                pagesContainer.style.background = '';
-                pagesContainer.style.padding = '';
+                pagesContainer.className = 'd-flex flex-column align-items-center py-4 gap-4';
+                pagesContainer.style.cssText = 'min-height:100%;';
             }
             const iframeWrap = document.getElementById('pdfIframeWrap');
             const iframeEl = document.getElementById('pdfModalIframe');
             if (iframeEl) iframeEl.src = 'about:blank';
             if (iframeWrap) iframeWrap.style.display = 'none';
-            const lockedBanner = document.getElementById('pdfLockedBanner');
             if (lockedBanner) lockedBanner.style.display = 'none';
             const narasiWrap = document.getElementById('pdfModalNarasiWrap');
             const narasiText = document.getElementById('pdfModalNarasiText');
@@ -1750,13 +1989,17 @@ document.addEventListener('DOMContentLoaded', function () {
         }).catch(err => {
             console.error('Error rendering page:', err);
             if (loadingIndicator) loadingIndicator.style.display = 'none';
+            if (window._currentPdfIsReviewMode) {
+                const reviewBox = document.getElementById('pdfReviewActionBox');
+                if (reviewBox) reviewBox.style.display = 'block';
+            }
         });
     }
 
     function reRenderPages(pdfDoc, limit, scale) {
         if (!pdfDoc) return;
         const totalPages = pdfDoc.numPages;
-        renderAllAllowablePagesFast(pdfDoc, limit, totalPages, scale);
+        renderAllAllowablePagesFast(pdfDoc, limit, totalPages, scale, currentPublicLimit);
     }
 
     // Expose loadPdfModalContent globally for auto-preview triggers
@@ -1790,16 +2033,26 @@ document.addEventListener('DOMContentLoaded', function () {
                     const doc = data.doc;
                     const dummyBtn = document.createElement('button');
                     dummyBtn.setAttribute('data-doc-id', doc.id);
-                    dummyBtn.setAttribute('data-pdf-url', doc.file_path);
-                    dummyBtn.setAttribute('data-doc-title', doc.file_name || doc.nama_dokumen);
+                    if (doc.is_link) {
+                        dummyBtn.setAttribute('data-is-link', '1');
+                        dummyBtn.setAttribute('data-link-url', doc.link_url || '');
+                        dummyBtn.setAttribute('data-pdf-url', '');
+                    } else {
+                        dummyBtn.setAttribute('data-is-link', '0');
+                        dummyBtn.setAttribute('data-pdf-url', doc.file_path || '');
+                    }
+                    dummyBtn.setAttribute('data-doc-title', doc.file_name || doc.nama_dokumen || 'Dokumen Mutu');
                     dummyBtn.setAttribute('data-doc-ta', doc.tahun_akademik || '');
                     dummyBtn.setAttribute('data-doc-narasi', doc.narasi || '');
                     dummyBtn.setAttribute('data-doc-standar', doc.standar_html || '');
-                    dummyBtn.setAttribute('data-public-limit', doc.public_limit || 1);
-                    dummyBtn.setAttribute('data-can-download', doc.can_download || 0);
+                    dummyBtn.setAttribute('data-public-limit', doc.public_limit !== undefined ? doc.public_limit : 1);
+                    dummyBtn.setAttribute('data-can-download', doc.can_download !== undefined ? doc.can_download : 0);
+                    dummyBtn.setAttribute('data-can-access', doc.can_access !== undefined ? doc.can_access : 1);
                     dummyBtn.setAttribute('data-file-type', doc.file_type || 'pdf');
-                    if (doc.files && doc.files.length > 1) {
-                        dummyBtn.setAttribute('data-all-files', JSON.stringify(doc.files));
+                    dummyBtn.setAttribute('data-file-ext', doc.file_ext || '');
+                    const allItems = doc.all_files || doc.files || [];
+                    if (Array.isArray(allItems) && allItems.length > 1) {
+                        dummyBtn.setAttribute('data-all-files', JSON.stringify(allItems));
                     }
 
                     if (typeof loadPdfModalContent === 'function') {

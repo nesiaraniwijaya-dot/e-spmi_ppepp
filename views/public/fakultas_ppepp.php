@@ -396,7 +396,8 @@ function renderFakultasDocTable(array $docs, string $tableId = ''): void {
                                                                     data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($fItem['sub_bidang_ids'] ?? null)) ?>"
                                                                     data-public-limit="<?= $fLimit ?>"
                                                                     data-can-download="<?= $fCanDl ?>"
-                                                                    data-file-type="<?= $fType ?>">
+                                                                    data-file-type="<?= htmlspecialchars($fType) ?>"
+                                                                    data-file-ext="<?= htmlspecialchars($fMeta['ext']) ?>">
                                                                 <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
                                                                     <span class="d-flex align-items-center gap-1.5 fw-semibold text-dark text-truncate" title="<?= htmlspecialchars($fItem['file_name']) ?>">
                                                                         <i class="<?= $fIcon ?> flex-shrink-0"></i>
@@ -418,8 +419,8 @@ function renderFakultasDocTable(array $docs, string $tableId = ''): void {
                                         <?php else: ?>
                                             <?php 
                                             $singleFile = !empty($files) ? $files[0] : ['file_path' => $doc['file_path'], 'file_name' => $doc['nama_dokumen'], 'file_extension' => $doc['file_extension'] ?? '', 'file_category' => '', 'narasi' => '']; 
-                                            $sLimit = isset($singleFile['is_page_limited']) && (int)$singleFile['is_page_limited'] === 0 ? 0 : (int)($singleFile['public_page_limit'] ?? $doc['public_page_limit'] ?? 1);
-                                            $sCanDl = (int)($singleFile['can_download_public'] ?? $doc['can_download_public'] ?? 0);
+                                            $sLimit = is_unika_user_logged_in() ? 0 : ((isset($singleFile['is_page_limited']) && (int)$singleFile['is_page_limited'] === 0) ? 0 : (int)($singleFile['public_page_limit'] ?? $doc['public_page_limit'] ?? 1));
+                                            $sCanDl = is_unika_user_logged_in() ? 1 : (int)($singleFile['can_download_public'] ?? $doc['can_download_public'] ?? 0);
                                             ?>
                                             <div class="d-inline-flex align-items-center gap-1.5">
                                                 <?php
@@ -437,13 +438,14 @@ function renderFakultasDocTable(array $docs, string $tableId = ''): void {
                                                         data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                         data-doc-narasi="<?= htmlspecialchars($singleFile['narasi'] ?? '') ?>"
                                                         data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($singleFile['sub_bidang_ids'] ?? null)) ?>"
-                                                        data-public-limit="<?= is_unika_user_logged_in() ? 0 : 1 ?>"
-                                                        data-can-download="<?= is_unika_user_logged_in() ? 1 : 0 ?>"
-                                                        data-file-type="<?= $sType ?>"
+                                                        data-public-limit="<?= $sLimit ?>"
+                                                        data-can-download="<?= $sCanDl ?>"
+                                                        data-file-type="<?= htmlspecialchars($sType) ?>"
+                                                        data-file-ext="<?= htmlspecialchars($sMeta['ext']) ?>"
                                                         title="Lihat Pratinjau Dokumen">
                                                     <i class="fas fa-eye me-1"></i> View
                                                 </button>
-                                                <?php if (is_unika_user_logged_in()): ?>
+                                                <?php if ($sCanDl === 1): ?>
                                                     <a href="<?= base_url($singleFile['file_path']) ?>" download 
                                                        class="btn btn-sm btn-outline-primary rounded-pill shadow-sm d-inline-flex align-items-center justify-content-center" 
                                                        style="width: 34px; height: 32px; padding: 0;" 
@@ -476,13 +478,14 @@ function renderFakultasDocTable(array $docs, string $tableId = ''): void {
                                                     <?php foreach ($gdriveLinks as $lIdx => $linkObj): 
                                                         $gUrl = $linkObj['url'];
                                                         $gNarasi = $linkObj['narasi'];
-                                                        $gCanDl = (int)($linkObj['can_download_public'] ?? 0);
+                                                        $gCanDl = $isLoggedIn ? 1 : (int)($linkObj['can_download_public'] ?? $doc['can_download_public'] ?? 0);
                                                         $canAccessLink = $isLoggedIn || $gCanDl === 1;
                                                     ?>
                                                         <li class="mb-1.5">
                                                             <button type="button" class="dropdown-item p-2 rounded-2 text-wrap text-start border-bottom border-light"
                                                                     data-bs-toggle="modal" 
                                                                     data-bs-target="#pdfPreviewModal" 
+                                                                    data-doc-id="<?= $doc['id'] ?>"
                                                                     data-is-link="1"
                                                                     data-link-url="<?= htmlspecialchars($gUrl) ?>" 
                                                                     data-doc-title="<?= htmlspecialchars($doc['nama_dokumen']) . ' (Tautan #' . ($lIdx + 1) . ')' ?>"
@@ -515,12 +518,13 @@ function renderFakultasDocTable(array $docs, string $tableId = ''): void {
                                             </div>
                                         <?php else: 
                                             $singleLink = $gdriveLinks[0];
-                                            $sLinkCanDl = (int)($singleLink['can_download_public'] ?? 0);
+                                            $sLinkCanDl = $isLoggedIn ? 1 : (int)($singleLink['can_download_public'] ?? $doc['can_download_public'] ?? 0);
                                             $canAccessSingle = $isLoggedIn || $sLinkCanDl === 1;
                                         ?>
                                             <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 shadow-sm" 
                                                     data-bs-toggle="modal" 
                                                     data-bs-target="#pdfPreviewModal" 
+                                                    data-doc-id="<?= $doc['id'] ?>"
                                                     data-is-link="1"
                                                     data-link-url="<?= htmlspecialchars($singleLink['url']) ?>" 
                                                     data-doc-title="<?= htmlspecialchars($doc['nama_dokumen']) ?>"

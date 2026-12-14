@@ -130,62 +130,39 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                 <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 p-2 rounded-3" style="min-width: 320px; max-width: min(92vw, 450px); width: max-content; font-size: 0.78rem;">
                                     <li class="dropdown-header text-muted fw-bold px-2 py-1" style="font-size: 0.68rem;">PILIH BERKAS DOKUMEN:</li>
                                     <?php foreach ($files as $fItem): 
-                                        $fLimit = $isUnikaUser ? 0 : 1;
-                                        $fCanDl = $isUnikaUser ? 1 : 0;
+                                        $fLimit = $isUnikaUser ? 0 : ((isset($fItem['is_page_limited']) && (int)$fItem['is_page_limited'] === 0) ? 0 : (int)($fItem['public_page_limit'] ?? 1));
+                                        $fCanDl = $isUnikaUser ? 1 : (int)($fItem['can_download_public'] ?? 0);
                                         $itemMeta = get_portal_file_meta($fItem['file_path'] ?? '', $fItem['file_extension'] ?? '', $fItem['file_category'] ?? '');
                                     ?>
                                         <li class="mb-1.5">
-                                            <?php if (!$itemMeta['can_preview']): ?>
-                                                <?php if ($isUnikaUser): ?>
-                                                    <a href="<?= base_url($fItem['file_path']) ?>" download class="dropdown-item p-2 rounded-2 text-wrap text-start border-bottom border-light d-flex align-items-center justify-content-between gap-2">
-                                                        <div class="d-flex align-items-center gap-1.5 text-dark text-truncate" style="max-width: 230px;">
-                                                            <i class="<?= $itemMeta['icon'] ?> <?= $itemMeta['color_class'] ?> flex-shrink-0"></i>
-                                                            <span class="text-truncate fw-semibold"><?= htmlspecialchars($fItem['file_name']) ?></span>
-                                                        </div>
-                                                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 flex-shrink-0" style="font-size: 0.65rem;">
-                                                            <i class="fas fa-download me-0.5"></i> Unduh
-                                                        </span>
-                                                    </a>
-                                                <?php else: ?>
-                                                    <a href="<?= $loginUrlForDoc ?>" class="dropdown-item p-2 rounded-2 text-wrap text-start border-bottom border-light d-flex align-items-center justify-content-between gap-2" title="Masuk dengan akun @unika.ac.id untuk mengunduh">
-                                                        <div class="d-flex align-items-center gap-1.5 text-dark text-truncate" style="max-width: 230px;">
-                                                            <i class="<?= $itemMeta['icon'] ?> <?= $itemMeta['color_class'] ?> flex-shrink-0"></i>
-                                                            <span class="text-truncate fw-semibold"><?= htmlspecialchars($fItem['file_name']) ?></span>
-                                                        </div>
-                                                        <span class="badge bg-secondary bg-opacity-10 text-secondary border flex-shrink-0" style="font-size: 0.65rem;">
-                                                            <i class="fas fa-lock me-0.5"></i> Login Unduh
-                                                        </span>
-                                                    </a>
-                                                <?php endif; ?>
-                                            <?php else: ?>
-                                                <button type="button" class="dropdown-item p-2 rounded-2 text-wrap text-start border-bottom border-light"
-                                                        data-bs-toggle="modal" 
-                                                        data-bs-target="#pdfPreviewModal" 
-                                                        data-doc-id="<?= $doc['id'] ?>"
-                                                        data-file-id="<?= $fItem['id'] ?? '' ?>"
-                                                        data-pdf-url="<?= base_url($fItem['file_path']) ?>" 
-                                                        data-doc-title="<?= htmlspecialchars($fItem['file_name']) ?>"
-                                                        data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
-                                                        data-doc-narasi="<?= htmlspecialchars($fItem['narasi'] ?? '') ?>"
-                                                        data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($fItem['sub_bidang_ids'] ?? null)) ?>"
-                                                        data-public-limit="<?= $fLimit ?>"
-                                                        data-can-download="<?= $fCanDl ?>"
-                                                        data-file-type="<?= $itemMeta['type'] ?>">
-                                                    <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
-                                                        <span class="d-flex align-items-center gap-1.5 fw-semibold text-dark text-truncate" title="<?= htmlspecialchars($fItem['file_name']) ?>">
-                                                            <i class="<?= $itemMeta['icon'] ?> <?= $itemMeta['color_class'] ?> flex-shrink-0"></i>
-                                                            <span class="text-truncate" style="max-width: 220px;"><?= htmlspecialchars($fItem['file_name']) ?></span>
-                                                        </span>
-                                                        <span class="badge bg-light text-muted border flex-shrink-0" style="font-size: 0.65rem;"><?= htmlspecialchars($itemMeta['tag']) ?></span>
+                                            <button type="button" class="dropdown-item p-2 rounded-2 text-wrap text-start border-bottom border-light"
+                                                    data-bs-toggle="modal" 
+                                                    data-bs-target="#pdfPreviewModal" 
+                                                    data-doc-id="<?= $doc['id'] ?>"
+                                                    data-file-id="<?= $fItem['id'] ?? '' ?>"
+                                                    data-pdf-url="<?= base_url($fItem['file_path']) ?>" 
+                                                    data-doc-title="<?= htmlspecialchars($fItem['file_name']) ?>"
+                                                    data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
+                                                    data-doc-narasi="<?= htmlspecialchars($fItem['narasi'] ?? '') ?>"
+                                                    data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($fItem['sub_bidang_ids'] ?? null)) ?>"
+                                                    data-public-limit="<?= $fLimit ?>"
+                                                    data-can-download="<?= $fCanDl ?>"
+                                                    data-file-type="<?= htmlspecialchars($itemMeta['type']) ?>"
+                                                    data-file-ext="<?= htmlspecialchars($itemMeta['ext']) ?>">
+                                                <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                                    <span class="d-flex align-items-center gap-1.5 fw-semibold text-dark text-truncate" title="<?= htmlspecialchars($fItem['file_name']) ?>">
+                                                        <i class="<?= $itemMeta['icon'] ?> <?= $itemMeta['color_class'] ?> flex-shrink-0"></i>
+                                                        <span class="text-truncate" style="max-width: 220px;"><?= htmlspecialchars($fItem['file_name']) ?></span>
+                                                    </span>
+                                                    <span class="badge rounded-pill flex-shrink-0" style="<?= $itemMeta['badge_style'] ?: 'background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1;' ?> font-size: 0.65rem; font-weight: 700;"><?= htmlspecialchars($itemMeta['tag']) ?></span>
+                                                </div>
+                                                <?= render_sub_standar_badges($fItem['sub_bidang_ids'] ?? null) ?>
+                                                <?php if (!empty($fItem['narasi'])): ?>
+                                                    <div class="small text-muted bg-light p-1.5 rounded border border-light-subtle" style="font-size: 0.72rem; line-height: 1.45; white-space: pre-line; word-break: break-word;">
+                                                        <i class="fas fa-quote-left text-primary opacity-50 me-1"></i><?= htmlspecialchars($fItem['narasi']) ?>
                                                     </div>
-                                                    <?= render_sub_standar_badges($fItem['sub_bidang_ids'] ?? null) ?>
-                                                    <?php if (!empty($fItem['narasi'])): ?>
-                                                        <div class="small text-muted bg-light p-1.5 rounded border border-light-subtle" style="font-size: 0.72rem; line-height: 1.45; white-space: pre-line; word-break: break-word;">
-                                                            <i class="fas fa-quote-left text-primary opacity-50 me-1"></i><?= htmlspecialchars($fItem['narasi']) ?>
-                                                        </div>
-                                                    <?php endif; ?>
-                                                </button>
-                                            <?php endif; ?>
+                                                <?php endif; ?>
+                                            </button>
                                         </li>
                                     <?php endforeach; ?>
                                 </ul>
@@ -193,62 +170,43 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                         <?php else: ?>
                             <?php 
                             $singleFile = !empty($files) ? $files[0] : ['file_path' => $doc['file_path'], 'file_name' => $doc['nama_dokumen'], 'file_extension' => $doc['file_extension'] ?? '', 'file_category' => '', 'narasi' => '']; 
-                            $sLimit = $isUnikaUser ? 0 : 1;
-                            $sCanDl = $isUnikaUser ? 1 : 0;
+                            $sLimit = $isUnikaUser ? 0 : ((isset($singleFile['is_page_limited']) && (int)$singleFile['is_page_limited'] === 0) ? 0 : (int)($singleFile['public_page_limit'] ?? $doc['public_page_limit'] ?? 1));
+                            $sCanDl = $isUnikaUser ? 1 : (int)($singleFile['can_download_public'] ?? $doc['can_download_public'] ?? 0);
                             $singleMeta = get_portal_file_meta($singleFile['file_path'] ?? '', $singleFile['file_extension'] ?? '', $singleFile['file_category'] ?? '');
                             ?>
-                            
-                            <?php if (!$singleMeta['can_preview']): ?>
-                                <!-- Hanya Ada Tombol Unduh: Lebar 132px persis menyamai 2 tombol View + Download -->
-                                <?php if ($isUnikaUser): ?>
-                                    <a href="<?= base_url($singleFile['file_path']) ?>" download 
-                                       class="btn btn-sm btn-success rounded-pill shadow-sm d-inline-flex align-items-center justify-content-center text-nowrap w-100" 
-                                       style="height: 32px; font-size: 0.8rem; font-weight: 600;" 
-                                       title="Unduh Berkas <?= htmlspecialchars($singleMeta['tag']) ?>">
-                                        <i class="fas fa-download me-1.5"></i> Download
-                                    </a>
-                                <?php else: ?>
-                                    <a href="<?= $loginUrlForDoc ?>" 
-                                       class="btn btn-sm btn-outline-secondary rounded-pill shadow-sm d-inline-flex align-items-center justify-content-center text-nowrap w-100" 
-                                       style="height: 32px; font-size: 0.8rem; font-weight: 600;" 
-                                       title="Masuk dengan akun @unika.ac.id untuk mengunduh">
-                                        <i class="fas fa-lock me-1.5"></i> Login Unduh
-                                    </a>
-                                <?php endif; ?>
+                            <!-- Semua format dapat dibuka melalui modal pratinjau/unduhan terpadu -->
+                            <button type="button" class="btn btn-sm btn-primary rounded-pill shadow-sm d-inline-flex align-items-center justify-content-center text-nowrap" 
+                                    style="width: 88px; height: 32px; font-size: 0.8rem; font-weight: 600;"
+                                    data-bs-toggle="modal" 
+                                    data-bs-target="#pdfPreviewModal" 
+                                    data-doc-id="<?= $doc['id'] ?>"
+                                    data-file-id="<?= $singleFile['id'] ?? '' ?>"
+                                    data-pdf-url="<?= base_url($singleFile['file_path']) ?>" 
+                                    data-doc-title="<?= htmlspecialchars($singleFile['file_name']) ?>"
+                                    data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
+                                    data-doc-narasi="<?= htmlspecialchars($singleFile['narasi'] ?? '') ?>"
+                                    data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($singleFile['sub_bidang_ids'] ?? null)) ?>"
+                                    data-public-limit="<?= $sLimit ?>"
+                                    data-can-download="<?= $sCanDl ?>"
+                                    data-file-type="<?= htmlspecialchars($singleMeta['type']) ?>"
+                                    data-file-ext="<?= htmlspecialchars($singleMeta['ext']) ?>"
+                                    title="Lihat / Buka <?= htmlspecialchars($singleMeta['label']) ?>">
+                                <i class="fas fa-eye me-1.5"></i> View
+                            </button>
+                            <?php if ($sCanDl === 1): ?>
+                                <a href="<?= base_url($singleFile['file_path']) ?>" download 
+                                   class="btn btn-sm btn-outline-primary rounded-pill shadow-sm d-inline-flex align-items-center justify-content-center" 
+                                   style="width: 36px; height: 32px; padding: 0; font-size: 0.8rem;" 
+                                   title="Unduh Berkas Asli (<?= htmlspecialchars($singleMeta['tag']) ?>)">
+                                    <i class="fas fa-download"></i>
+                                </a>
                             <?php else: ?>
-                                <!-- Berkas yang bisa di-preview (PDF, Word, Gambar): Tombol View (88px) + Tombol Download (36px) = Total 132px -->
-                                <button type="button" class="btn btn-sm btn-primary rounded-pill shadow-sm d-inline-flex align-items-center justify-content-center text-nowrap" 
-                                        style="width: 88px; height: 32px; font-size: 0.8rem; font-weight: 600;"
-                                        data-bs-toggle="modal" 
-                                        data-bs-target="#pdfPreviewModal" 
-                                        data-doc-id="<?= $doc['id'] ?>"
-                                        data-file-id="<?= $singleFile['id'] ?? '' ?>"
-                                        data-pdf-url="<?= base_url($singleFile['file_path']) ?>" 
-                                        data-doc-title="<?= htmlspecialchars($singleFile['file_name']) ?>"
-                                        data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
-                                        data-doc-narasi="<?= htmlspecialchars($singleFile['narasi'] ?? '') ?>"
-                                        data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($singleFile['sub_bidang_ids'] ?? null)) ?>"
-                                        data-public-limit="<?= $sLimit ?>"
-                                        data-can-download="<?= $sCanDl ?>"
-                                        data-file-type="<?= $singleMeta['type'] ?>"
-                                        title="Lihat Pratinjau Dokumen">
-                                    <i class="fas fa-eye me-1.5"></i> View
-                                </button>
-                                <?php if ($isUnikaUser): ?>
-                                    <a href="<?= base_url($singleFile['file_path']) ?>" download 
-                                       class="btn btn-sm btn-outline-primary rounded-pill shadow-sm d-inline-flex align-items-center justify-content-center" 
-                                       style="width: 36px; height: 32px; padding: 0; font-size: 0.8rem;" 
-                                       title="Unduh Berkas Asli">
-                                        <i class="fas fa-download"></i>
-                                    </a>
-                                <?php else: ?>
-                                    <a href="<?= $loginUrlForDoc ?>" 
-                                       class="btn btn-sm btn-outline-secondary rounded-pill shadow-sm d-inline-flex align-items-center justify-content-center" 
-                                       style="width: 36px; height: 32px; padding: 0; font-size: 0.8rem;" 
-                                       title="Masuk dengan akun @unika.ac.id untuk mengunduh dokumen resmi">
-                                        <i class="fas fa-lock"></i>
-                                    </a>
-                                <?php endif; ?>
+                                <a href="<?= $loginUrlForDoc ?>" 
+                                   class="btn btn-sm btn-outline-secondary rounded-pill shadow-sm d-inline-flex align-items-center justify-content-center" 
+                                   style="width: 36px; height: 32px; padding: 0; font-size: 0.8rem;" 
+                                   title="Masuk dengan akun @unika.ac.id untuk mengunduh dokumen resmi">
+                                    <i class="fas fa-lock"></i>
+                                </a>
                             <?php endif; ?>
                         <?php endif; ?>
                     <?php endif; ?>
@@ -267,13 +225,14 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                     <?php foreach ($gdriveLinks as $lIdx => $linkObj): 
                                         $gUrl = $linkObj['url'];
                                         $gNarasi = $linkObj['narasi'];
-                                        $canAccessLink = $isUnikaUser;
-                                        $gCanDl = $isUnikaUser ? 1 : 0;
+                                        $gCanDl = $isUnikaUser ? 1 : (int)($linkObj['can_download_public'] ?? $doc['can_download_public'] ?? 0);
+                                        $canAccessLink = $isUnikaUser || $gCanDl === 1;
                                     ?>
                                         <li class="mb-1.5">
                                             <button type="button" class="dropdown-item p-2 rounded-2 text-wrap text-start border-bottom border-light"
                                                     data-bs-toggle="modal" 
                                                     data-bs-target="#pdfPreviewModal" 
+                                                    data-doc-id="<?= $doc['id'] ?>"
                                                     data-is-link="1"
                                                     data-link-url="<?= htmlspecialchars($gUrl) ?>"
                                                     data-doc-title="<?= htmlspecialchars($doc['nama_dokumen']) . ' (Tautan #' . ($lIdx + 1) . ')' ?>"
@@ -306,14 +265,15 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                             </div>
                         <?php else: 
                             $singleLink = $gdriveLinks[0];
-                            $canAccessSingle = $isUnikaUser;
-                            $sLinkCanDl = $isUnikaUser ? 1 : 0;
+                            $sLinkCanDl = $isUnikaUser ? 1 : (int)($singleLink['can_download_public'] ?? $doc['can_download_public'] ?? 0);
+                            $canAccessSingle = $isUnikaUser || $sLinkCanDl === 1;
                         ?>
                             <!-- Tautan Tunggal GDrive: Lebar 132px -->
                             <button type="button" class="btn btn-sm btn-outline-primary rounded-pill shadow-sm d-inline-flex align-items-center justify-content-center text-nowrap w-100" 
                                     style="height: 32px; font-size: 0.8rem; font-weight: 600;"
                                     data-bs-toggle="modal" 
                                     data-bs-target="#pdfPreviewModal" 
+                                    data-doc-id="<?= $doc['id'] ?>"
                                     data-is-link="1"
                                     data-link-url="<?= htmlspecialchars($singleLink['url']) ?>" 
                                     data-doc-title="<?= htmlspecialchars($doc['nama_dokumen']) ?>"
@@ -491,25 +451,28 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                                         </div>
                                                     </div>
                                                     <div class="d-flex align-items-center gap-1.5 flex-shrink-0">
-                                                        <?php if ($pfMeta['can_preview']): ?>
-                                                            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1" style="font-size: 0.75rem;"
-                                                                    data-bs-dismiss="modal"
-                                                                    data-bs-toggle="modal" 
-                                                                    data-bs-target="#pdfPreviewModal" 
-                                                                    data-doc-id="<?= $doc['id'] ?>"
-                                                                    data-file-id="<?= $pf['id'] ?? '' ?>"
-                                                                    data-pdf-url="<?= base_url($pf['file_path']) ?>" 
-                                                                    data-doc-title="<?= htmlspecialchars($pf['file_name']) ?>"
-                                                                    data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
-                                                                    data-doc-narasi="<?= htmlspecialchars($pf['narasi'] ?? '') ?>"
-                                                                    data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($pf['sub_bidang_ids'] ?? null)) ?>"
-                                                                    data-public-limit="<?= $pfLimit ?>"
-                                                                    data-can-download="<?= $pfCanDl ?>"
-                                                                    data-file-type="<?= $pfMeta['type'] ?>">
-                                                                <i class="fas fa-eye me-1"></i> Pratinjau
-                                                            </button>
-                                                        <?php endif; ?>
-                                                        <?php if ($isUnikaUser): ?>
+                                                        <?php 
+                                                            $pfLimModal = $isUnikaUser ? 0 : ((isset($pf['is_page_limited']) && (int)$pf['is_page_limited'] === 0) ? 0 : (int)($pf['public_page_limit'] ?? 1));
+                                                            $pfCanDlModal = $isUnikaUser ? 1 : (int)($pf['can_download_public'] ?? 0);
+                                                        ?>
+                                                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1" style="font-size: 0.75rem;"
+                                                                data-bs-dismiss="modal"
+                                                                data-bs-toggle="modal" 
+                                                                data-bs-target="#pdfPreviewModal" 
+                                                                data-doc-id="<?= $doc['id'] ?>"
+                                                                data-file-id="<?= $pf['id'] ?? '' ?>"
+                                                                data-pdf-url="<?= base_url($pf['file_path']) ?>" 
+                                                                data-doc-title="<?= htmlspecialchars($pf['file_name']) ?>"
+                                                                data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
+                                                                data-doc-narasi="<?= htmlspecialchars($pf['narasi'] ?? '') ?>"
+                                                                data-doc-standar="<?= htmlspecialchars(render_sub_standar_badges($pf['sub_bidang_ids'] ?? null)) ?>"
+                                                                data-public-limit="<?= $pfLimModal ?>"
+                                                                data-can-download="<?= $pfCanDlModal ?>"
+                                                                data-file-type="<?= htmlspecialchars($pfMeta['type']) ?>"
+                                                                data-file-ext="<?= htmlspecialchars($pfMeta['ext']) ?>">
+                                                            <i class="fas fa-eye me-1"></i> Pratinjau
+                                                        </button>
+                                                        <?php if ($pfCanDlModal === 1): ?>
                                                             <a href="<?= base_url($pf['file_path']) ?>" download class="btn btn-sm btn-outline-success rounded-pill px-2.5 py-1" style="font-size: 0.75rem;" title="Unduh Berkas">
                                                                 <i class="fas fa-download me-1"></i> Unduh
                                                             </a>
@@ -522,8 +485,8 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                                 </div>
                                             <?php endforeach; ?>
                                             <?php foreach ($pubLinks as $plIdx => $pl): 
-                                                $canAccessLink = $isUnikaUser;
-                                                $plCanDl = $isUnikaUser ? 1 : 0;
+                                                $plCanDl = $isUnikaUser ? 1 : (int)($pl['can_download_public'] ?? $doc['can_download_public'] ?? 0);
+                                                $canAccessLink = $isUnikaUser || $plCanDl === 1;
                                             ?>
                                                 <div class="p-2.5 rounded-3 bg-light border border-light-subtle d-flex align-items-center justify-content-between gap-2 flex-wrap">
                                                     <div class="d-flex align-items-center gap-2 overflow-hidden" style="max-width: 420px;">
@@ -540,6 +503,7 @@ $loginUrlForDoc = base_url('login?return_url=' . urlencode($_SERVER['REQUEST_URI
                                                                 data-bs-dismiss="modal"
                                                                 data-bs-toggle="modal" 
                                                                 data-bs-target="#pdfPreviewModal" 
+                                                                data-doc-id="<?= $doc['id'] ?>"
                                                                 data-is-link="1"
                                                                 data-link-url="<?= htmlspecialchars($pl['url']) ?>" 
                                                                 data-doc-title="<?= htmlspecialchars($doc['nama_dokumen']) . ' (Tautan #' . ($plIdx + 1) . ')' ?>"
