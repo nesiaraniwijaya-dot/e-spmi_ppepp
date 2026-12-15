@@ -152,6 +152,15 @@ if ($currentUser && Auth::isProdi() && $headerProdiId > 0) {
                 const m = val.match(/^(\d{4})[\/-](\d{2})$/);
                 const century = m[1].substring(0, 2);
                 formatted = m[1] + '/' + century + m[2];
+            } else if (/^(\d{4})\/(\d{4})$/.test(val)) {
+                const m = val.match(/^(\d{4})\/(\d{4})$/);
+                const y1 = parseInt(m[1], 10);
+                const y2 = parseInt(m[2], 10);
+                const selStart = (typeof input.selectionStart === 'number') ? input.selectionStart : 9;
+                const isActiveEdit = !!(event && (event.type === 'input' || event.type === 'keyup' || event.type === 'paste'));
+                if (y1 >= 1990 && y1 <= 2099 && y2 !== y1 + 1 && isActiveEdit && selStart <= 5) {
+                    formatted = y1 + '/' + (y1 + 1);
+                }
             } else if (event && (event.type === 'blur' || event.type === 'focusout' || event.type === 'change')) {
                 const match4 = val.match(/^(\d{4})/);
                 if (match4) {
@@ -160,10 +169,13 @@ if ($currentUser && Auth::isProdi() && $headerProdiId > 0) {
                 }
             }
             if (formatted && formatted !== input.value) {
+                const prevCaret = (typeof input.selectionStart === 'number') ? input.selectionStart : formatted.length;
+                const hadFullPairBefore = /^\d{4}\/\d{4}$/.test(val);
                 input.value = formatted;
                 try {
                     if (typeof input.setSelectionRange === 'function') {
-                        input.setSelectionRange(input.value.length, input.value.length);
+                        const pos = (hadFullPairBefore && prevCaret <= 4) ? prevCaret : input.value.length;
+                        input.setSelectionRange(pos, pos);
                     }
                 } catch (err) {}
                 input.dispatchEvent(new Event('change', { bubbles: true }));

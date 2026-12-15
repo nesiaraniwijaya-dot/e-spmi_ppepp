@@ -6,11 +6,9 @@
  * SPMI PPEPP UNIKA Soegijapranata
  */
 $isEdit = !empty($doc);
-$defaultTahun = date('Y') . '/' . (date('Y') + 1);
+$defaultTahun = calculate_tahun_akademik_from_date(date('Y-m-d')) ?: (date('Y') . '/' . (date('Y') + 1));
 $currentTahun = $isEdit ? ($doc['tahun_akademik'] ?? $defaultTahun) : $defaultTahun;
-$currentTanggal = !empty($doc['tanggal_dokumen']) 
-    ? $doc['tanggal_dokumen'] 
-    : (!empty($doc['created_at']) ? date('Y-m-d', strtotime($doc['created_at'])) : date('Y-m-d'));
+$currentTanggal = $isEdit ? (!empty($doc['tanggal_dokumen']) ? $doc['tanggal_dokumen'] : '') : '';
 $currentSiklus = $isEdit ? ($doc['siklus'] ?? '') : '';
 $docFiles = !empty($docFiles) ? $docFiles : ($doc['files'] ?? []);
 $savedLinks = $isEdit ? parse_external_links($doc['external_link'] ?? '') : [];
@@ -245,27 +243,31 @@ $siklusDefinitions = [
                         <div class="row g-3 mb-3">
                             <div class="col-md-4">
                                 <label for="tanggal_dokumen" class="form-label fw-semibold small text-secondary">
-                                    Tanggal Dokumen / SK <span class="text-danger">*</span>
+                                    Tanggal Dokumen / SK (Opsional)
                                 </label>
                                 <input type="date" class="form-control" id="tanggal_dokumen" name="tanggal_dokumen" 
-                                       value="<?= htmlspecialchars($currentTanggal) ?>" required
+                                       value="<?= htmlspecialchars($currentTanggal) ?>"
                                        onchange="handleSingleDateChange(this.value)">
-                                <div class="form-text small text-muted" style="font-size: 0.72rem;">Tanggal pengesahan / terbit</div>
+                                <div class="form-text small text-muted" style="font-size: 0.72rem;">Tanggal pengesahan / terbit (opsional)</div>
                             </div>
                             <div class="col-md-4">
                                 <label for="tahun_akademik" class="form-label fw-semibold small text-secondary">
                                     Tahun Akademik <span class="text-danger">*</span>
                                 </label>
                                 <div class="input-group">
-                                    <input type="text" class="form-control input-tahun-akademik bg-light" id="tahun_akademik" name="tahun_akademik" 
+                                    <input type="text" class="form-control input-tahun-akademik" id="tahun_akademik" name="tahun_akademik" 
                                            value="<?= htmlspecialchars($currentTahun) ?>" 
-                                           placeholder="Contoh: 2026/2027" maxlength="9" required readonly>
-                                    <span class="input-group-text bg-white border-start-0 text-muted" title="Otomatis dihitung dari Tanggal Dokumen (1 Sep – 31 Ags)">
-                                        <i class="fas fa-magic text-primary" style="font-size: 0.85rem;"></i>
-                                    </span>
+                                           placeholder="Contoh: 2026/2027" maxlength="9" required
+                                           onchange="handleSingleTahunChange(this.value)"
+                                           oninput="if(/^\d{4}\/\d{4}$/.test(this.value.trim())) handleSingleTahunChange(this.value)">
+                                    <button type="button" class="btn btn-outline-secondary bg-white border-start-0 text-primary px-2.5"
+                                            onclick="const el=document.getElementById('tahun_akademik'); if(el){el.focus();el.select();}"
+                                            title="Edit Tahun Akademik (ketik tahun awal, misal 2026 otomatis menjadi 2026/2027)">
+                                        <i class="fas fa-pen" style="font-size: 0.82rem;"></i>
+                                    </button>
                                 </div>
                                 <div class="form-text small text-muted" style="font-size: 0.72rem;">
-                                    Otomatis: 1 Sep – 31 Ags
+                                    Bisa diedit (ketik awal misal 2026 &rarr; 2026/2027) atau ikut tanggal
                                 </div>
                             </div>
                             <div class="col-md-4">
@@ -1747,8 +1749,7 @@ function createDocCardTemplate(idx, presetData = null) {
     const defaultTahunVal = <?= json_encode($defaultTahun) ?>;
     const docTitleVal = presetData && presetData.judul_siklus ? presetData.judul_siklus : '';
     const cycleIdVal = presetData && presetData.cycle_id ? presetData.cycle_id : '';
-    const todayStr = '<?= date('Y-m-d') ?>';
-    const docDateVal = presetData && presetData.tanggal_dokumen ? presetData.tanggal_dokumen : todayStr;
+    const docDateVal = (presetData && presetData.tanggal_dokumen) ? presetData.tanggal_dokumen : '';
     let tahunAkadVal = presetData && presetData.tahun_akademik ? presetData.tahun_akademik : '';
     if (!tahunAkadVal && docDateVal) {
         tahunAkadVal = (typeof window.calculateTahunAkademikFromDate === 'function') ? window.calculateTahunAkademikFromDate(docDateVal) : '';
@@ -1900,19 +1901,19 @@ function createDocCardTemplate(idx, presetData = null) {
                     <!-- Tanggal Dokumen, Tahun Akademik & Nomor Dokumen -->
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold small text-secondary">Tanggal Dokumen / SK <span class="text-danger">*</span></label>
-                            <input type="date" class="form-control input-tanggal-dokumen" name="docs[${idx}][tanggal_dokumen]" id="doc_tanggal_${idx}" value="${docDateVal}" required onchange="handleCardDateChange(${idx}, this.value)">
-                            <div class="form-text small" style="font-size: 0.68rem;">Tanggal pengesahan / terbit</div>
+                            <label class="form-label fw-semibold small text-secondary">Tanggal Dokumen / SK (Opsional)</label>
+                            <input type="date" class="form-control input-tanggal-dokumen" name="docs[${idx}][tanggal_dokumen]" id="doc_tanggal_${idx}" value="${docDateVal}" onchange="handleCardDateChange(${idx}, this.value)">
+                            <div class="form-text small" style="font-size: 0.68rem;">Tanggal pengesahan / terbit (opsional)</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold small text-secondary">Tahun Akademik <span class="text-danger">*</span></label>
                             <div class="input-group">
-                                <input type="text" class="form-control input-tahun-akademik bg-light" name="docs[${idx}][tahun_akademik]" id="doc_ta_${idx}" value="${tahunAkadVal}" placeholder="Contoh: 2026/2027" maxlength="9" required readonly>
-                                <span class="input-group-text bg-white border-start-0 text-muted" title="Otomatis dihitung dari Tanggal Dokumen (1 Sep – 31 Ags)">
-                                    <i class="fas fa-magic text-primary" style="font-size: 0.8rem;"></i>
-                                </span>
+                                <input type="text" class="form-control input-tahun-akademik" name="docs[${idx}][tahun_akademik]" id="doc_ta_${idx}" value="${tahunAkadVal}" placeholder="Contoh: 2026/2027" maxlength="9" required onchange="handleCardTahunChange(${idx}, this.value)" oninput="if(/^\d{4}\/\d{4}$/.test(this.value.trim())) handleCardTahunChange(${idx}, this.value)">
+                                <button type="button" class="btn btn-outline-secondary bg-white border-start-0 text-primary px-2.5" onclick="const el=document.getElementById('doc_ta_${idx}'); if(el){el.focus();el.select();}" title="Edit Tahun Akademik (ketik tahun awal, misal 2026 otomatis menjadi 2026/2027)">
+                                    <i class="fas fa-pen" style="font-size: 0.8rem;"></i>
+                                </button>
                             </div>
-                            <div class="form-text small text-muted" style="font-size: 0.68rem;">Otomatis: 1 Sep – 31 Ags</div>
+                            <div class="form-text small text-muted" style="font-size: 0.68rem;">Bisa diedit (misal 2026 &rarr; 2026/2027) atau ikut tanggal</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold small text-secondary">Nomor Dokumen / SK (Opsional)</label>
@@ -3156,12 +3157,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 return false;
             }
 
-            // 2. Validasi Tanggal / Tahun Akademik (jika terbitkan)
-            const tanggalInp = card.querySelector(`input[name="docs[${idx}][tanggal_dokumen]"]`) || card.querySelector('#doc_tanggal_' + idx);
+            // 2. Validasi Tahun Akademik (Tanggal Dokumen bersifat opsional)
             const taInp = card.querySelector(`input[name="docs[${idx}][tahun_akademik]"]`) || card.querySelector('#doc_ta_' + idx);
-            if (isPublish && (!tanggalInp || !tanggalInp.value) && (!taInp || !taInp.value.trim())) {
+            if (taInp && typeof window.autoPairTahunAkademik === 'function') {
+                window.autoPairTahunAkademik(taInp, { type: 'blur' });
+            }
+            if (!taInp || !/^\d{4}\/\d{4}$/.test(taInp.value.trim())) {
                 openCardIfCollapsed(card);
-                showFormValidationError(`Tanggal dokumen atau tahun akademik pada Dokumen #${docNum} wajib diisi.`, tanggalInp || taInp);
+                showFormValidationError(`Tahun Akademik pada Dokumen #${docNum} wajib diisi dengan format YYYY/YYYY (misal: 2026/2027).`, taInp);
                 return false;
             }
 
@@ -3262,6 +3265,16 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         const docTitle = namaInp.value.trim();
+
+        // 1b. Tahun Akademik wajib diisi (Tanggal Dokumen opsional)
+        const taSingleInp = singleForm.querySelector('#tahun_akademik') || singleForm.querySelector('input[name="tahun_akademik"]');
+        if (taSingleInp && typeof window.autoPairTahunAkademik === 'function') {
+            window.autoPairTahunAkademik(taSingleInp, { type: 'blur' });
+        }
+        if (!taSingleInp || !/^\d{4}\/\d{4}$/.test(taSingleInp.value.trim())) {
+            showFormValidationError('Tahun Akademik wajib diisi dengan format YYYY/YYYY (misal: 2026/2027).', taSingleInp);
+            return false;
+        }
 
         // 2. Siklus PPEPP
         if (isPublish) {
@@ -3732,6 +3745,28 @@ function validateAllGdriveInputs(container) {
 }
 
 /**
+ * Terapkan perubahan Tahun Akademik pada Single Edit Form (adaptif skema + cek akses)
+ */
+function handleSingleTahunChange(taVal) {
+    const cleanTa = (taVal || '').trim();
+    if (!/^\d{4}\/\d{4}$/.test(cleanTa)) return;
+    const form = document.getElementById('documentUploadForm') || document.getElementById('editDocForm');
+    const prevMode = form ? (form.getAttribute('data-schema-mode') || 'legacy') : 'legacy';
+    const nextMode = isNewStandarPeriodJS(cleanTa) ? '2026' : 'legacy';
+    if (prevMode !== nextMode) {
+        const sel = document.getElementById('bidang_id');
+        if (sel) {
+            sel.innerHTML = buildBidangOrStandarOptionsHtml(nextMode, '', nextMode === '2026' ? LEGACY_FALLBACK_BIDANG : null);
+        }
+        updateSingleSchemaLabels(nextMode);
+        const rightCol = document.getElementById('rightUploadCol');
+        if (rightCol) updateSubStandarPickersInContainer(rightCol, '', nextMode);
+    }
+    const dateVal = document.getElementById('tanggal_dokumen')?.value || '';
+    checkSingleUploadAccess(cleanTa, dateVal);
+}
+
+/**
  * Handle perubahan tanggal pada Single Edit Form
  */
 function handleSingleDateChange(dateVal) {
@@ -3742,20 +3777,37 @@ function handleSingleDateChange(dateVal) {
     const taInput = document.getElementById('tahun_akademik');
     if (taInput && computedTa) {
         taInput.value = computedTa;
-        const form = document.getElementById('documentUploadForm') || document.getElementById('editDocForm');
-        const prevMode = form ? (form.getAttribute('data-schema-mode') || 'legacy') : 'legacy';
-        const nextMode = isNewStandarPeriodJS(computedTa) ? '2026' : 'legacy';
-        if (prevMode !== nextMode) {
-            const sel = document.getElementById('bidang_id');
-            if (sel) {
-                sel.innerHTML = buildBidangOrStandarOptionsHtml(nextMode, '', nextMode === '2026' ? LEGACY_FALLBACK_BIDANG : null);
-            }
-            updateSingleSchemaLabels(nextMode);
-            const rightCol = document.getElementById('rightUploadCol');
-            if (rightCol) updateSubStandarPickersInContainer(rightCol, '', nextMode);
-        }
-        checkSingleUploadAccess(computedTa, dateVal);
+        handleSingleTahunChange(computedTa);
     }
+}
+
+/**
+ * Terapkan perubahan Tahun Akademik pada Kartu Batch Form (adaptif skema + cek akses)
+ */
+function handleCardTahunChange(cardIdx, taVal) {
+    const cleanTa = (taVal || '').trim();
+    if (!/^\d{4}\/\d{4}$/.test(cleanTa)) return;
+    const card = document.getElementById(`docCard_${cardIdx}`);
+    if (card) {
+        const prevMode = card.getAttribute('data-schema-mode') || 'legacy';
+        const nextMode = isNewStandarPeriodJS(cleanTa) ? '2026' : 'legacy';
+        if (prevMode !== nextMode) {
+            const sel = card.querySelector(`select[name="docs[${cardIdx}][bidang_id]"]`);
+            if (sel) {
+                sel.innerHTML = buildBidangOrStandarOptionsHtml(nextMode, '');
+            }
+            if (typeof batchStagedFiles !== 'undefined' && Array.isArray(batchStagedFiles[cardIdx])) {
+                batchStagedFiles[cardIdx].forEach(f => { f._sub_bidang_ids = []; f._butir_ids = []; });
+            }
+            if (typeof batchCardLinks !== 'undefined' && Array.isArray(batchCardLinks[cardIdx])) {
+                batchCardLinks[cardIdx].forEach(l => { l.sub_bidang_ids = []; l.butir_ids = []; });
+            }
+            updateCardSchemaLabels(cardIdx, nextMode);
+            updateSubStandarPickersInContainer(card, '', nextMode);
+        }
+    }
+    const dateVal = document.getElementById(`doc_tanggal_${cardIdx}`)?.value || '';
+    checkCardUploadAccess(cardIdx, cleanTa, dateVal);
 }
 
 /**
@@ -3769,26 +3821,7 @@ function handleCardDateChange(cardIdx, dateVal) {
     const taInput = document.getElementById(`doc_ta_${cardIdx}`);
     if (taInput && computedTa) {
         taInput.value = computedTa;
-        const card = document.getElementById(`docCard_${cardIdx}`);
-        if (card) {
-            const prevMode = card.getAttribute('data-schema-mode') || 'legacy';
-            const nextMode = isNewStandarPeriodJS(computedTa) ? '2026' : 'legacy';
-            if (prevMode !== nextMode) {
-                const sel = card.querySelector(`select[name="docs[${cardIdx}][bidang_id]"]`);
-                if (sel) {
-                    sel.innerHTML = buildBidangOrStandarOptionsHtml(nextMode, '');
-                }
-                if (typeof batchStagedFiles !== 'undefined' && Array.isArray(batchStagedFiles[cardIdx])) {
-                    batchStagedFiles[cardIdx].forEach(f => { f._sub_bidang_ids = []; });
-                }
-                if (typeof batchCardLinks !== 'undefined' && Array.isArray(batchCardLinks[cardIdx])) {
-                    batchCardLinks[cardIdx].forEach(l => { l.sub_bidang_ids = []; });
-                }
-                updateCardSchemaLabels(cardIdx, nextMode);
-                updateSubStandarPickersInContainer(card, '', nextMode);
-            }
-        }
-        checkCardUploadAccess(cardIdx, computedTa, dateVal);
+        handleCardTahunChange(cardIdx, computedTa);
     }
 }
 

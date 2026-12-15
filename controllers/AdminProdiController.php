@@ -749,14 +749,11 @@ class AdminProdiController extends Controller {
                     $bidangId = !empty($d['bidang_id']) ? (int)$d['bidang_id'] : null;
                     $subBidangId = !empty($d['sub_bidang_id']) ? (int)$d['sub_bidang_id'] : null;
                     $siklus = trim($d['siklus'] ?? '');
-                    $tanggalDokumen = !empty($d['tanggal_dokumen']) ? trim($d['tanggal_dokumen']) : null;
-                    if (!empty($tanggalDokumen)) {
+                    $rawTgl = trim($d['tanggal_dokumen'] ?? '');
+                    $tanggalDokumen = ($rawTgl !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawTgl)) ? $rawTgl : null;
+                    $tahunAkademik = normalize_tahun_akademik($d['tahun_akademik'] ?? '');
+                    if ($tahunAkademik === '' && !empty($tanggalDokumen)) {
                         $tahunAkademik = calculate_tahun_akademik_from_date($tanggalDokumen);
-                    } else {
-                        $tahunAkademik = normalize_tahun_akademik($d['tahun_akademik'] ?? '');
-                    }
-                    if (empty($tanggalDokumen) && !empty($tahunAkademik)) {
-                        $tanggalDokumen = date('Y-m-d');
                     }
                     $startDate = null;
                     $endDate = null;
@@ -1033,8 +1030,8 @@ class AdminProdiController extends Controller {
                     if (empty($namaDokumen)) {
                         throw new \Exception("Nama dokumen pada Dokumen #{$docNumber} wajib diisi.");
                     }
-                    if (empty($tahunAkademik)) {
-                        throw new \Exception("Tahun akademik pada Dokumen #{$docNumber} wajib diisi.");
+                    if (empty($tahunAkademik) || !preg_match('/^\d{4}\/\d{4}$/', $tahunAkademik)) {
+                        throw new \Exception("Tahun akademik pada Dokumen #{$docNumber} wajib diisi dengan format YYYY/YYYY (misal: 2026/2027).");
                     }
 
                     // Validasi Kunci Akses & Tenggat Waktu Unggah (LPM)
@@ -1246,14 +1243,11 @@ class AdminProdiController extends Controller {
         $bidangId = !empty($_POST['bidang_id']) ? (int)$_POST['bidang_id'] : null;
         $subBidangId = !empty($_POST['sub_bidang_id']) ? (int)$_POST['sub_bidang_id'] : null;
         $siklus = trim($_POST['siklus'] ?? '');
-        $tanggalDokumen = !empty($_POST['tanggal_dokumen']) ? trim($_POST['tanggal_dokumen']) : null;
-        if (!empty($tanggalDokumen)) {
+        $rawTgl = trim($_POST['tanggal_dokumen'] ?? '');
+        $tanggalDokumen = ($rawTgl !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawTgl)) ? $rawTgl : null;
+        $tahunAkademik = normalize_tahun_akademik($_POST['tahun_akademik'] ?? '');
+        if ($tahunAkademik === '' && !empty($tanggalDokumen)) {
             $tahunAkademik = calculate_tahun_akademik_from_date($tanggalDokumen);
-        } else {
-            $tahunAkademik = normalize_tahun_akademik($_POST['tahun_akademik'] ?? '');
-        }
-        if (empty($tanggalDokumen) && !empty($tahunAkademik)) {
-            $tanggalDokumen = date('Y-m-d');
         }
         $startDate = null;
         $endDate = null;
@@ -1380,8 +1374,8 @@ class AdminProdiController extends Controller {
             redirect($redirectUrl);
         }
 
-        if (empty($tahunAkademik)) {
-            Auth::setFlash('danger', 'Tahun akademik wajib diisi.');
+        if (empty($tahunAkademik) || !preg_match('/^\d{4}\/\d{4}$/', $tahunAkademik)) {
+            Auth::setFlash('danger', 'Tahun akademik wajib diisi dengan format YYYY/YYYY (misal: 2026/2027).');
             redirect($redirectUrl);
         }
 

@@ -492,10 +492,10 @@ class ApiController extends Controller {
             $date = trim($_GET['date'] ?? ($_POST['date'] ?? ''));
             $taInput = trim($_GET['tahun_akademik'] ?? ($_POST['tahun_akademik'] ?? ''));
 
-            if (!empty($date)) {
-                $tahunAkademik = calculate_tahun_akademik_from_date($date);
-            } elseif (!empty($taInput)) {
+            if (!empty($taInput)) {
                 $tahunAkademik = normalize_tahun_akademik($taInput);
+            } elseif (!empty($date)) {
+                $tahunAkademik = calculate_tahun_akademik_from_date($date);
             } else {
                 $activeAy = get_active_tahun_akademik($this->db);
                 $tahunAkademik = $activeAy['tahun_akademik'] ?? date('Y') . '/' . (date('Y') + 1);
