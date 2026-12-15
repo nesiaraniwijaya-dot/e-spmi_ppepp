@@ -52,16 +52,27 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
 
     <!-- Summary KPI Header Cards (Terpadu) -->
     <div class="row g-3 mb-4">
-        <!-- 1. Tahun Akademik Aktif -->
+        <!-- 1. Periode Upload Aktif (Multi-Periode) -->
         <div class="col-xl-3 col-md-6">
             <div class="card border-0 shadow-sm rounded-4 p-3.5 h-100 bg-white border-start border-4 border-success">
                 <div class="d-flex align-items-center justify-content-between mb-1.5">
-                    <span class="text-muted fw-bold" style="font-size: 0.72rem; text-transform: uppercase;">Tahun Akademik Aktif</span>
+                    <span class="text-muted fw-bold" style="font-size: 0.72rem; text-transform: uppercase;">Periode Upload Aktif</span>
                     <span class="badge rounded-pill bg-success bg-opacity-10 text-success p-2"><i class="fas fa-calendar-check fa-lg"></i></span>
                 </div>
-                <div class="fs-3 fw-bolder text-dark mb-0"><?= htmlspecialchars($activeAy['tahun_akademik'] ?? 'Belum Diset') ?></div>
+                <?php $activeListDisplay = $activeDeadlines ?? (!empty($activeAy) ? [$activeAy] : []); ?>
+                <div class="d-flex flex-wrap align-items-center gap-1.5 my-1" id="kpiActivePeriodsWrap">
+                    <?php if (!empty($activeListDisplay)): ?>
+                        <?php foreach ($activeListDisplay as $actRow): ?>
+                            <span class="badge bg-success text-white rounded-pill px-2.5 py-1 font-monospace fw-bold shadow-2xs" style="font-size: 0.85rem;">
+                                <?= htmlspecialchars($actRow['tahun_akademik']) ?>
+                            </span>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <span class="fs-5 fw-bolder text-muted">Belum Diset</span>
+                    <?php endif; ?>
+                </div>
                 <div class="text-muted small mt-1" style="font-size: 0.74rem;">
-                    Batas Unggah: <strong><?= !empty($activeAy['deadline_upload']) ? date('d M Y, H:i', strtotime($activeAy['deadline_upload'])) . ' WIB' : 'Tidak Dibatasi' ?></strong>
+                    <strong><?= count($activeListDisplay) ?> Periode</strong> sedang dibuka untuk unggah unit
                 </div>
             </div>
         </div>
@@ -99,7 +110,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                 </div>
                 <div class="fs-3 fw-bolder text-info mb-0"><?= count($deadlines) ?> TA</div>
                 <div class="text-muted small mt-1" style="font-size: 0.74rem;">
-                    <?= $openCount ?? 0 ?> Dibuka &bull; <?= $closedCount ?? 0 ?> Ditutup
+                    <?= $openCount ?? 0 ?> Aktif Dibuka &bull; <?= $closedCount ?? 0 ?> Ditutup
                 </div>
             </div>
         </div>
@@ -134,10 +145,10 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                             <i class="fas fa-info-circle fa-lg"></i>
                         </div>
                         <div class="lh-sm">
-                            <div class="fw-bold text-dark-blue mb-1" style="font-size: 0.92rem;">Standar Kalender Siklus Tahun Akademik UNIKA Soegijapranata</div>
+                            <div class="fw-bold text-dark-blue mb-1" style="font-size: 0.92rem;">Pengaturan Multi-Periode Upload &amp; Kalender Siklus Mutu UNIKA</div>
                             <div class="text-muted small" style="font-size: 0.8rem; line-height: 1.5;">
-                                Setiap Tahun Akademik dihitung mulai <strong>1 September</strong> hingga <strong>31 Agustus</strong> tahun berikutnya.
-                                Gunakan <strong>Switch On/Off</strong> untuk menentukan tahun akademik aktif berjalan, dan tombol <strong>Atur Tenggat</strong> untuk menentukan batas tanggal/jam pengunggahan dokumen.
+                                Setiap Tahun Akademik berjalan mulai <strong>1 September</strong> hingga <strong>31 Agustus</strong> tahun berikutnya.
+                                Gunakan <strong>Switch Aktif</strong> untuk membuka <strong>satu atau beberapa Tahun Akademik sekaligus</strong> (langsung siap unggah tanpa wajib mengatur tenggat; minimal 1 periode aktif). Tombol <strong>Tenggat</strong> hanya bersifat opsional bila LPM ingin membatasi batas akhir upload tertentu.
                             </div>
                         </div>
                     </div>
@@ -145,8 +156,8 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
 
                 <div class="d-flex align-items-center justify-content-between mb-3">
                     <div>
-                        <h6 class="fw-bold text-dark-blue mb-0">Daftar Pengaturan Tahun Akademik &amp; Batas Tenggat Upload</h6>
-                        <div class="text-muted small" style="font-size: 0.75rem;">Hanya tahun akademik berstatus Aktif yang dapat diunggah secara bebas oleh unit sebelum batas tenggat berakhir.</div>
+                        <h6 class="fw-bold text-dark-blue mb-0">Daftar Tahun Akademik, Status Upload &amp; Tenggat Opsional</h6>
+                        <div class="text-muted small" style="font-size: 0.75rem;">Seluruh Tahun Akademik dengan sakelar Aktif &amp; Dibuka dapat langsung diunggah unit secara bersamaan tanpa batas tenggat.</div>
                     </div>
                     <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 shadow-2xs fw-semibold" onclick="openCreateYearModal()">
                         <i class="fas fa-plus me-1"></i> Tambah Tahun Akademik
@@ -154,16 +165,15 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                 </div>
 
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 w-100" style="min-width: 1100px; font-size: 0.83rem;">
+                    <table class="table table-hover align-middle mb-0 w-100" style="min-width: 980px; font-size: 0.83rem;">
                         <thead class="table-light text-secondary fw-semibold" style="font-size: 0.74rem; text-transform: uppercase;">
                             <tr>
                                 <th class="ps-3 py-2.5 text-center text-nowrap" style="width: 45px; min-width: 45px;">#</th>
-                                <th class="py-2.5 text-nowrap" style="width: 130px; min-width: 125px;">Tahun Akademik</th>
-                                <th class="py-2.5" style="min-width: 210px;">Kalender &amp; Dokumen</th>
-                                <th class="py-2.5 text-nowrap" style="width: 220px; min-width: 210px;">Status Berjalan</th>
-                                <th class="py-2.5 text-nowrap" style="min-width: 210px;">Batas Tenggat (Deadline)</th>
-                                <th class="py-2.5 text-center text-nowrap" style="width: 115px; min-width: 110px;">Jatah Upload</th>
-                                <th class="py-2.5 text-end pe-3 text-nowrap" style="width: 180px; min-width: 175px;">Aksi LPM</th>
+                                <th class="py-2.5 text-nowrap" style="width: 135px; min-width: 125px;">Tahun Akademik</th>
+                                <th class="py-2.5" style="min-width: 220px;">Kalender &amp; Dokumen</th>
+                                <th class="py-2.5 text-nowrap" style="width: 245px; min-width: 235px;">Status Upload (Aktif)</th>
+                                <th class="py-2.5 text-nowrap" style="min-width: 220px;">Batas Tenggat (Opsional)</th>
+                                <th class="py-2.5 text-end pe-3 text-nowrap" style="width: 140px; min-width: 135px;">Aksi LPM</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -171,7 +181,6 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                             $dNo = 1;
                             foreach ($deadlines as $d): 
                                 $isAct = ($d['is_active'] == 1);
-                                $isOpen = !empty($d['is_open']);
                                 $isPastDeadline = false;
                                 if (!empty($d['deadline_upload'])) {
                                     $isPastDeadline = (time() > strtotime($d['deadline_upload']));
@@ -200,11 +209,11 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                             </span>
                                         </div>
                                     </td>
-                                    <td class="text-nowrap" style="width: 220px; min-width: 210px; white-space: nowrap;">
-                                        <!-- Switch On/Off Tahun Akademik Aktif -->
+                                    <td class="text-nowrap" style="width: 245px; min-width: 235px; white-space: nowrap;">
+                                        <!-- Switch Multi-Periode Upload Aktif / Ditutup -->
                                         <div class="d-inline-flex align-items-center gap-2.5 m-0 p-0" style="vertical-align: middle;">
                                             <div class="form-check form-switch m-0 p-0 d-flex align-items-center" style="min-height: auto;">
-                                                <input class="form-check-input shadow-2xs switch-ta-active" 
+                                                <input class="form-check-input shadow-2xs switch-ta-period" 
                                                        type="checkbox" 
                                                        role="switch" 
                                                        id="switch_ta_<?= $d['id'] ?>" 
@@ -217,11 +226,11 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                             <label class="form-check-label small fw-semibold cursor-pointer user-select-none mb-0 text-nowrap ms-1" for="switch_ta_<?= $d['id'] ?>" id="label_ta_<?= $d['id'] ?>">
                                                 <?php if ($isAct): ?>
                                                     <span class="badge bg-success rounded-pill px-2.5 py-1 shadow-2xs d-inline-flex align-items-center gap-1.5" style="font-size: 0.74rem; letter-spacing: 0.2px;">
-                                                        <i class="fas fa-circle-check"></i> Aktif Berjalan
+                                                        <i class="fas fa-circle-check"></i> Aktif &amp; Dibuka
                                                     </span>
                                                 <?php else: ?>
-                                                    <span class="badge bg-light text-muted border rounded-pill px-2.5 py-1" style="font-size: 0.74rem;">
-                                                        Nonaktif
+                                                    <span class="badge bg-light text-muted border rounded-pill px-2.5 py-1 d-inline-flex align-items-center gap-1" style="font-size: 0.74rem;">
+                                                        <i class="fas fa-lock text-secondary"></i> Nonaktif (Ditutup)
                                                     </span>
                                                 <?php endif; ?>
                                             </label>
@@ -232,46 +241,33 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                             <div class="fw-semibold <?= $isPastDeadline ? 'text-danger' : 'text-dark' ?>" style="font-size: 0.8rem; white-space: nowrap;">
                                                 <i class="far fa-clock me-1 text-primary"></i><?= date('d M Y, H:i', strtotime($d['deadline_upload'])) ?> WIB
                                             </div>
-                                            <div class="small <?= $isPastDeadline ? 'text-danger' : 'text-success' ?>" style="font-size: 0.72rem; white-space: nowrap;">
-                                                <?= $isPastDeadline ? '<i class="fas fa-lock me-1"></i>Telah Berakhir (Terkunci)' : '<i class="fas fa-unlock me-1"></i>Unggah Dibuka Bebas' ?>
+                                            <div class="small <?= $isPastDeadline ? 'text-danger' : ($isAct ? 'text-success' : 'text-muted') ?>" style="font-size: 0.72rem; white-space: nowrap;">
+                                                <?php if ($isPastDeadline): ?>
+                                                    <i class="fas fa-lock me-1"></i>Telah Berakhir (Terkunci)
+                                                <?php elseif ($isAct): ?>
+                                                    <i class="fas fa-unlock me-1"></i>Dibuka s/d Batas Tenggat
+                                                <?php else: ?>
+                                                    <i class="fas fa-pause-circle me-1"></i>Menunggu Periode Diaktifkan
+                                                <?php endif; ?>
                                             </div>
                                         <?php else: ?>
-                                            <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1" style="font-size: 0.74rem;">
-                                                <i class="fas fa-infinity me-1 text-muted"></i> Bebas Tenggat Waktu
+                                            <span class="badge rounded-pill px-2.5 py-1 fw-semibold <?= $isAct ? 'bg-success bg-opacity-10 text-success border border-success border-opacity-25' : 'bg-light text-secondary border' ?>" style="font-size: 0.74rem;">
+                                                <i class="fas fa-infinity me-1"></i> Bebas Tenggat Waktu
                                             </span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td class="text-center text-nowrap" style="white-space: nowrap;">
-                                        <?php if ($isOpen): ?>
-                                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold shadow-2xs">
-                                                <i class="fas fa-circle-check me-1"></i> DIBUKA
-                                            </span>
-                                        <?php else: ?>
-                                            <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
-                                                <i class="fas fa-lock me-1"></i> DITUTUP
-                                            </span>
+                                            <div class="small text-muted mt-0.5" style="font-size: 0.7rem;">
+                                                <?= $isAct ? 'Langsung aktif tanpa batas tanggal' : 'Tidak dibatasi tanggal bila dibuka' ?>
+                                            </div>
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-end pe-3" style="white-space: nowrap;">
                                         <div class="d-inline-flex align-items-center gap-1.5 justify-content-end flex-nowrap">
-                                            <!-- Tombol Atur Tenggat (Deadline) -->
+                                            <!-- Tombol Atur Tenggat (Opsional) -->
                                             <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-1 shadow-2xs fw-semibold text-nowrap"
                                                     style="font-size: 0.72rem;"
                                                     onclick="openDeadlineModal(<?= htmlspecialchars(json_encode($d)) ?>)"
-                                                    title="Atur Batas Tanggal &amp; Jam Tenggat Unggah">
+                                                    title="Atur Batas Tanggal &amp; Jam Tenggat Unggah (Opsional)">
                                                 <i class="fas fa-stopwatch me-1"></i>Tenggat
                                             </button>
-
-                                            <!-- Tombol Buka / Tutup Jatah Upload -->
-                                            <?php if (!empty($d['setting_id'])): ?>
-                                                <button type="button" class="btn btn-xs <?= $isOpen ? 'btn-outline-danger' : 'btn-success text-white' ?> rounded-pill px-2.5 py-1 fw-semibold shadow-2xs text-nowrap"
-                                                        style="font-size: 0.72rem;"
-                                                        onclick="toggleOpenStatus(<?= $d['setting_id'] ?>, '<?= htmlspecialchars($d['tahun_akademik']) ?>', <?= $isOpen ? 0 : 1 ?>)"
-                                                        title="<?= $isOpen ? 'Tutup Jatah Upload' : 'Buka Jatah Upload' ?>">
-                                                    <i class="fas fa-<?= $isOpen ? 'lock' : 'lock-open' ?> me-1"></i>
-                                                    <span><?= $isOpen ? 'Tutup' : 'Buka' ?></span>
-                                                </button>
-                                            <?php endif; ?>
 
                                             <!-- Tombol Ubah Periode Kalender / Catatan -->
                                             <button type="button" class="btn btn-xs btn-light border rounded-circle p-0 text-muted shadow-2xs d-inline-flex align-items-center justify-content-center flex-shrink-0"
@@ -462,7 +458,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                     Aktifkan jika ingin membatasi batas akhir pengunggahan dokumen untuk tahun akademik ini.
                                 </div>
                             </label>
-                            <input class="form-check-input ms-2 switch-ta-active" type="checkbox" role="switch" id="deadline_has_deadline" name="has_deadline" value="1" style="cursor: pointer; width: 2.8em; height: 1.4em;" onchange="toggleDeadlineContainer(this.checked)">
+                            <input class="form-check-input ms-2" type="checkbox" role="switch" id="deadline_has_deadline" name="has_deadline" value="1" style="cursor: pointer; width: 2.8em; height: 1.4em;" onchange="toggleDeadlineContainer(this.checked)">
                         </div>
                     </div>
 
@@ -525,17 +521,17 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                     </div>
 
                     <div class="form-check form-switch p-3 rounded-3 bg-light border mb-3">
-                        <input class="form-check-input ms-0 me-2" type="checkbox" role="switch" id="new_ay_is_active" name="is_active" value="1">
+                        <input class="form-check-input ms-0 me-2" type="checkbox" role="switch" id="new_ay_is_active" name="is_active" value="1" checked>
                         <label class="form-check-label fw-bold text-dark small" for="new_ay_is_active" style="cursor: pointer;">
-                            Langsung Jadikan sebagai Tahun Akademik Aktif Saat Ini
+                            Langsung Aktifkan Periode Ini (Buka Unggah)
                         </label>
-                        <div class="text-muted small ps-4 mt-0.5" style="font-size: 0.72rem;">Jika diaktifkan, tahun akademik lain otomatis dinonaktifkan.</div>
+                        <div class="text-muted small ps-4 mt-0.5" style="font-size: 0.72rem;">Dapat diaktifkan bersamaan dengan Tahun Akademik lainnya (multi-periode).</div>
                     </div>
 
                     <div class="mb-2">
                         <label class="form-label fw-semibold small text-secondary">Batas Waktu Tenggat Unggah (Opsional)</label>
                         <input type="datetime-local" class="form-control" id="new_ay_deadline" name="deadline_upload">
-                        <div class="form-text small" style="font-size: 0.72rem;">Kosongkan jika pengunggahan dokumen tidak dibatasi waktu.</div>
+                        <div class="form-text small" style="font-size: 0.72rem;">Kosongkan agar periode langsung aktif tanpa batas tenggat waktu.</div>
                     </div>
                 </div>
                 <div class="modal-footer bg-light px-4 py-2.5 border-top">
@@ -589,8 +585,9 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                     <div class="form-check form-switch p-3 rounded-3 bg-light border">
                         <input class="form-check-input ms-0 me-2" type="checkbox" role="switch" id="edit_period_is_open" name="is_open" value="1">
                         <label class="form-check-label fw-bold text-dark small" for="edit_period_is_open" style="cursor: pointer;">
-                            Status Jatah Upload: Buka Pengunggahan
+                            Status Periode: Aktif &amp; Buka Pengunggahan
                         </label>
+                        <div class="text-muted small ps-4 mt-0.5" style="font-size: 0.72rem;">Dapat aktif bersamaan dengan periode lain (minimal 1 periode aktif).</div>
                     </div>
                 </div>
                 <div class="modal-footer bg-light px-4 py-2.5 border-top">
@@ -688,24 +685,28 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
 </div>
 
 <script>
-// 1. Toggle Switch Aktif/Nonaktif Tahun Akademik Berjalan (AJAX)
+// 1. Toggle Switch Multi-Periode Aktif/Ditutup Tahun Akademik (AJAX)
 function handleToggleActiveYear(id, taName, switchEl) {
     const isChecked = switchEl.checked;
-    
-    // Jika user mencoba mematikan switch yang sedang aktif
+    const allPeriodSwitches = document.querySelectorAll('.switch-ta-period');
+
+    // Minimal harus ada 1 Tahun Akademik yang tetap aktif dibuka
     if (!isChecked) {
-        switchEl.checked = true;
-        if (typeof Swal !== 'undefined') {
-            Swal.fire({
-                icon: 'info',
-                title: 'Tahun Akademik Aktif',
-                text: 'Minimal harus ada 1 Tahun Akademik yang aktif berjalan. Untuk menggantinya, silakan aktifkan tahun akademik lain melalui tombol switch-nya.',
-                confirmButtonText: 'Mengerti'
-            });
-        } else {
-            alert('Minimal harus ada 1 Tahun Akademik yang aktif berjalan. Silakan aktifkan tahun akademik lain.');
+        const remainingActive = Array.from(allPeriodSwitches).filter(sw => sw.checked).length;
+        if (remainingActive === 0) {
+            switchEl.checked = true;
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'info',
+                    title: 'Minimal 1 Periode Aktif',
+                    text: 'Minimal harus ada 1 Tahun Akademik yang tetap aktif dibuka. Silakan aktifkan periode lain terlebih dahulu sebelum menutup periode ini.',
+                    confirmButtonText: 'Mengerti'
+                });
+            } else {
+                alert('Minimal harus ada 1 Tahun Akademik yang tetap aktif dibuka.');
+            }
+            return;
         }
-        return;
     }
 
     switchEl.disabled = true;
@@ -723,28 +724,20 @@ function handleToggleActiveYear(id, taName, switchEl) {
         },
         body: new URLSearchParams({
             id: id,
-            is_active: 1
+            is_active: isChecked ? 1 : 0
         })
     })
     .then(res => res.json())
     .then(data => {
         if (data.success) {
-            document.querySelectorAll('.switch-ta-active').forEach(sw => {
-                const swId = sw.getAttribute('data-id');
-                const lbl = document.getElementById('label_ta_' + swId);
-                if (parseInt(swId) === parseInt(id)) {
-                    sw.checked = true;
-                    if (lbl) {
-                        lbl.innerHTML = '<span class="badge bg-success rounded-pill px-2.5 py-1 shadow-2xs d-inline-flex align-items-center gap-1.5" style="font-size: 0.74rem; letter-spacing: 0.2px;"><i class="fas fa-circle-check"></i> Aktif Berjalan</span>';
-                    }
-                } else if (swId) {
-                    sw.checked = false;
-                    if (lbl) {
-                        lbl.innerHTML = '<span class="badge bg-light text-muted border rounded-pill px-2.5 py-1" style="font-size: 0.74rem;">Nonaktif</span>';
-                    }
+            if (labelEl) {
+                if (isChecked) {
+                    labelEl.innerHTML = '<span class="badge bg-success rounded-pill px-2.5 py-1 shadow-2xs d-inline-flex align-items-center gap-1.5" style="font-size: 0.74rem; letter-spacing: 0.2px;"><i class="fas fa-circle-check"></i> Aktif &amp; Dibuka</span>';
+                } else {
+                    labelEl.innerHTML = '<span class="badge bg-light text-muted border rounded-pill px-2.5 py-1 d-inline-flex align-items-center gap-1" style="font-size: 0.74rem;"><i class="fas fa-lock text-secondary"></i> Nonaktif (Ditutup)</span>';
                 }
-                sw.disabled = false;
-            });
+            }
+            switchEl.disabled = false;
 
             if (typeof Swal !== 'undefined') {
                 Swal.fire({
@@ -753,13 +746,13 @@ function handleToggleActiveYear(id, taName, switchEl) {
                     icon: 'success',
                     title: data.message,
                     showConfirmButton: false,
-                    timer: 2000
+                    timer: 2200
                 });
             }
             setTimeout(() => {
                 window.location.hash = '#tab-deadlines';
                 window.location.reload();
-            }, 700);
+            }, 650);
         } else {
             throw new Error(data.message || 'Gagal mengubah status aktif.');
         }
@@ -768,7 +761,11 @@ function handleToggleActiveYear(id, taName, switchEl) {
         switchEl.checked = !isChecked;
         switchEl.disabled = false;
         if (labelEl) labelEl.innerHTML = oldLabelHtml;
-        alert(err.message || 'Terjadi kesalahan sistem.');
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ icon: 'error', title: 'Gagal', text: err.message || 'Terjadi kesalahan sistem.' });
+        } else {
+            alert(err.message || 'Terjadi kesalahan sistem.');
+        }
     });
 }
 
@@ -780,9 +777,9 @@ function openDeadlineModal(data) {
     
     const badgeWrap = document.getElementById('deadline_display_badge');
     if (data.is_active == 1) {
-        badgeWrap.innerHTML = '<span class="badge bg-success rounded-pill px-2.5 py-1 shadow-2xs"><i class="fas fa-circle-check me-1"></i> Aktif Berjalan</span>';
+        badgeWrap.innerHTML = '<span class="badge bg-success rounded-pill px-2.5 py-1 shadow-2xs"><i class="fas fa-circle-check me-1"></i> Aktif &amp; Dibuka</span>';
     } else {
-        badgeWrap.innerHTML = '<span class="badge bg-light text-muted border rounded-pill px-2.5 py-1">Nonaktif (Terkunci)</span>';
+        badgeWrap.innerHTML = '<span class="badge bg-light text-muted border rounded-pill px-2.5 py-1">Nonaktif (Ditutup)</span>';
     }
 
     const hasDeadline = !!(data.deadline_upload && data.deadline_upload.trim() !== '');
@@ -849,10 +846,10 @@ function setDeadlinePreset(type) {
     document.getElementById('deadline_datetime_input').value = `${y}-${m}-${d}T${hh}:${mm}`;
 }
 
-// 3. Tambah Tahun Akademik Baru
+// 3. Tambah Tahun Akademik Baru (default langsung aktif tanpa wajib tenggat)
 function openCreateYearModal() {
     document.getElementById('new_ay_input').value = '';
-    document.getElementById('new_ay_is_active').checked = false;
+    document.getElementById('new_ay_is_active').checked = true;
     document.getElementById('new_ay_deadline').value = '';
     const modal = new bootstrap.Modal(document.getElementById('modalAddAcademicYear'));
     modal.show();
@@ -874,46 +871,7 @@ function openEditPeriodModal(data) {
     modal.show();
 }
 
-// 5. Toggle Status Buka / Tutup Jatah Upload
-function toggleOpenStatus(settingId, taName, newTargetStatus) {
-    const actionText = newTargetStatus === 1 ? 'MEMBUKA' : 'MENUTUP';
-    if (!confirm(`Apakah Anda yakin ingin ${actionText} jatah upload untuk Tahun Akademik ${taName}?`)) {
-        return;
-    }
-
-    fetch(`<?= base_url('admin/tahun-akademik/toggle/') ?>${settingId}`, {
-        method: 'POST',
-        headers: {
-            'X-Requested-With': 'XMLHttpRequest'
-        }
-    })
-    .then(res => res.json())
-    .then(data => {
-        if (data.success) {
-            if (typeof Swal !== 'undefined') {
-                Swal.fire({
-                    toast: true,
-                    position: 'top-end',
-                    icon: 'success',
-                    title: data.message,
-                    showConfirmButton: false,
-                    timer: 2000
-                });
-            }
-            setTimeout(() => {
-                window.location.hash = '#tab-deadlines';
-                window.location.reload();
-            }, 600);
-        } else {
-            alert(data.message || 'Gagal mengubah status.');
-        }
-    })
-    .catch(() => {
-        window.location.href = `<?= base_url('admin/upload-access#tab-deadlines') ?>`;
-    });
-}
-
-// 6. Modal Persetujuan & Penolakan Akses
+// 5. Modal Persetujuan & Penolakan Akses
 function openApproveModal(req) {
     document.getElementById('approve_req_id').value = req.id;
     const unitName = req.nama_prodi ? (req.jenjang + ' ' + req.nama_prodi) : ('Dekanat ' + (req.nama_fakultas || 'Fakultas'));

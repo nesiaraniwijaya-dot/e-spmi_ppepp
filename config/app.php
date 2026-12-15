@@ -1825,9 +1825,9 @@ function is_image_extension(?string $ext): bool {
 }
 
 /**
- * Ambil data Tahun Akademik yang saat ini aktif dari tabel academic_year_deadlines
+ * Ambil seluruh daftar Tahun Akademik yang berstatus aktif/dibuka dari tabel academic_year_deadlines
  */
-function get_active_tahun_akademik($db = null): ?array {
+function get_active_tahun_akademik_list($db = null): array {
     try {
         if ($db instanceof Database) {
             $pdo = $db->getConnection();
@@ -1837,16 +1837,33 @@ function get_active_tahun_akademik($db = null): ?array {
             require_once ROOT_PATH . '/config/database.php';
             $pdo = Database::getInstance()->getConnection();
         }
-        $stmt = $pdo->query("SELECT * FROM academic_year_deadlines WHERE is_active = 1 LIMIT 1");
-        $res = $stmt->fetch();
-        return $res ?: null;
+        $stmt = $pdo->query("SELECT * FROM academic_year_deadlines WHERE is_active = 1 ORDER BY tahun_akademik DESC");
+        return $stmt->fetchAll() ?: [];
     } catch (\Throwable $e) {
-        return null;
+        return [];
     }
 }
 
 /**
+ * Ambil data Tahun Akademik aktif utama (mengutamakan tahun kalender berjalan bila aktif)
+ */
+function get_active_tahun_akademik($db = null): ?array {
+    $list = get_active_tahun_akademik_list($db);
+    if (empty($list)) {
+        return null;
+    }
+    $currentTa = calculate_tahun_akademik_from_date(date('Y-m-d'));
+    foreach ($list as $row) {
+        if (normalize_tahun_akademik($row['tahun_akademik'] ?? '') === $currentTa) {
+            return $row;
+        }
+    }
+    return $list[0];
+}
+
+/**
  * Cek status penguncian Tahun Akademik untuk unit tertentu (Prodi / Fakultas)
+ * Mendukung multi-periode aktif tanpa wajib tenggat waktu.
  * Return: [
  *   'is_locked' => bool,
  *   'reason' => string,
@@ -1878,22 +1895,29 @@ function check_academic_year_upload_access(
     }
 
     try {
-        // Ambil info tahun akademik dari master deadline
+        // Ambil info tahun akademik dari master periode & batas tenggat
         $stmtAy = $pdo->prepare("SELECT * FROM academic_year_deadlines WHERE tahun_akademik = ? LIMIT 1");
         $stmtAy->execute([$normTa]);
         $ayInfo = $stmtAy->fetch();
 
-        $activeAy = get_active_tahun_akademik($pdo);
-        $activeTaStr = $activeAy['tahun_akademik'] ?? '';
+        $activeList = get_active_tahun_akademik_list($pdo);
+        $activeTaStrings = array_values(array_filter(array_map(
+            fn($r) => normalize_tahun_akademik($r['tahun_akademik'] ?? ''),
+            $activeList
+        )));
 
-        $isPastYear = false;
+        $isInactiveYear = false;
         $isPastDeadline = false;
         $reason = '';
 
-        if (!empty($activeTaStr) && $normTa !== $activeTaStr) {
-            // Tahun berbeda dari tahun aktif
-            $isPastYear = true;
-            $reason = "Tahun Akademik {$normTa} merupakan tahun lampau.";
+        if ($ayInfo) {
+            if ((int)($ayInfo['is_active'] ?? 0) !== 1) {
+                $isInactiveYear = true;
+                $reason = "Periode Tahun Akademik {$normTa} sedang ditutup / nonaktif.";
+            }
+        } elseif (!empty($activeTaStrings) && !in_array($normTa, $activeTaStrings, true)) {
+            $isInactiveYear = true;
+            $reason = "Periode Tahun Akademik {$normTa} belum terdaftar atau sedang ditutup / nonaktif.";
         }
 
         if ($ayInfo && !empty($ayInfo['deadline_upload'])) {
@@ -1901,12 +1925,14 @@ function check_academic_year_upload_access(
             if ($deadlineTs && time() > $deadlineTs) {
                 $isPastDeadline = true;
                 $deadlineFmt = date('d M Y, H:i', $deadlineTs) . ' WIB';
-                $reason = !empty($reason) ? $reason . " (Batas tenggat unggah: {$deadlineFmt})" : "Tenggat unggah dokumen untuk Tahun Akademik {$normTa} telah berakhir pada {$deadlineFmt}.";
+                $reason = !empty($reason)
+                    ? $reason . " (Batas tenggat unggah: {$deadlineFmt})"
+                    : "Tenggat unggah dokumen untuk Tahun Akademik {$normTa} telah berakhir pada {$deadlineFmt}.";
             }
         }
 
-        // Jika tidak lampau dan tidak lewat deadline -> langsung izinkan (TIDAK TERKUNCI)
-        if (!$isPastYear && !$isPastDeadline) {
+        // Jika periode aktif dibuka dan tidak melewati tenggat opsional -> langsung izinkan (TIDAK TERKUNCI)
+        if (!$isInactiveYear && !$isPastDeadline) {
             return [
                 'is_locked' => false,
                 'reason' => '',
@@ -1917,7 +1943,7 @@ function check_academic_year_upload_access(
             ];
         }
 
-        // Jika lampau atau lewat deadline, cek apakah unit memiliki izin akses dispensasi dari LPM
+        // Jika periode ditutup atau lewat tenggat, cek apakah unit memiliki izin dispensasi aktif dari LPM
         $sqlWaiver = "
             SELECT * FROM upload_access_requests 
             WHERE status = 'approved' 
@@ -1947,7 +1973,7 @@ function check_academic_year_upload_access(
                 'reason' => 'Akses dibuka berdasarkan izin persetujuan LPM.',
                 'has_waiver' => true,
                 'waiver' => $waiver,
-                'is_past_year' => $isPastYear,
+                'is_past_year' => $isInactiveYear,
                 'is_past_deadline' => $isPastDeadline
             ];
         }
@@ -1958,7 +1984,7 @@ function check_academic_year_upload_access(
             'reason' => $reason,
             'has_waiver' => false,
             'waiver' => null,
-            'is_past_year' => $isPastYear,
+            'is_past_year' => $isInactiveYear,
             'is_past_deadline' => $isPastDeadline
         ];
 

@@ -506,6 +506,11 @@ class ApiController extends Controller {
 
             $activeAy = get_active_tahun_akademik($this->db);
             $activeTaStr = $activeAy['tahun_akademik'] ?? '';
+            $activeList = get_active_tahun_akademik_list($this->db);
+            $activeTaList = array_values(array_filter(array_map(
+                fn($r) => normalize_tahun_akademik($r['tahun_akademik'] ?? ''),
+                $activeList
+            )));
 
             $accessResult = check_academic_year_upload_access($tahunAkademik, $level, $prodiId, $fakultasId, $this->db);
 
@@ -535,7 +540,8 @@ class ApiController extends Controller {
                 'tanggal_dokumen' => $date,
                 'tahun_akademik' => $tahunAkademik,
                 'active_tahun_akademik' => $activeTaStr,
-                'is_active_year' => ($tahunAkademik === $activeTaStr),
+                'active_tahun_akademik_list' => $activeTaList,
+                'is_active_year' => in_array($tahunAkademik, $activeTaList, true),
                 'is_locked' => $accessResult['is_locked'],
                 'reason' => $accessResult['reason'],
                 'has_waiver' => $accessResult['has_waiver'],

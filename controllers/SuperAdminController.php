@@ -2709,39 +2709,65 @@ class SuperAdminController extends Controller {
         $stmt = $this->db->prepare("SELECT * FROM tahun_akademik_settings WHERE id = ?");
         $stmt->execute([$id]);
         $row = $stmt->fetch();
+
+        $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
+                  || (strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false);
+
         if (!$row) {
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                http_response_code(404);
+                echo json_encode(['success' => false, 'message' => 'Tahun akademik tidak ditemukan.']);
+                exit;
+            }
             Auth::setFlash('danger', 'Tahun akademik tidak ditemukan.');
             redirect('admin/upload-access#tab-deadlines');
             return;
         }
 
         $newStatus = $row['is_open'] ? 0 : 1;
-        $upd = $this->db->prepare("UPDATE tahun_akademik_settings SET is_open = ? WHERE id = ?");
-        $upd->execute([$newStatus, $id]);
+        try {
+            $this->db->beginTransaction();
+            $res = $this->syncUnifiedPeriodState($row['tahun_akademik'], $newStatus);
+            $this->db->commit();
 
-        $statusText = $newStatus ? 'DIBUKA' : 'DITUTUP';
-        AuditLogger::log('UPDATE', 'Tahun Akademik', "ID {$id}", "Mengubah status upload TA {$row['tahun_akademik']} menjadi {$statusText}");
+            $statusText = $newStatus ? 'AKTIF & DIBUKA' : 'DITUTUP';
+            $suffix = ($newStatus === 1 && !empty($res['deadline_cleared'])) ? ' (tenggat lampau otomatis dibebaskan)' : '';
+            $msg = "Periode Tahun Akademik {$row['tahun_akademik']} sekarang {$statusText}{$suffix}.";
+            AuditLogger::log('UPDATE', 'Tahun Akademik', "ID {$id}", "Mengubah status upload TA {$row['tahun_akademik']} menjadi {$statusText}");
 
-        $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
-                  || (strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false);
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                echo json_encode([
+                    'success' => true,
+                    'is_open' => $newStatus,
+                    'is_active' => $newStatus,
+                    'deadline_cleared' => $res['deadline_cleared'],
+                    'message' => $msg
+                ]);
+                exit;
+            }
 
-        if ($isAjax) {
-            header('Content-Type: application/json');
-            echo json_encode([
-                'success' => true,
-                'is_open' => $newStatus,
-                'message' => "Jatah upload Tahun Akademik {$row['tahun_akademik']} berhasil {$statusText}."
-            ]);
-            exit;
+            Auth::setFlash('success', $msg);
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                http_response_code(400);
+                echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+                exit;
+            }
+            Auth::setFlash('danger', $e->getMessage());
         }
 
-        Auth::setFlash('success', "Periode upload untuk Tahun Akademik {$row['tahun_akademik']} berhasil {$statusText}.");
         redirect('admin/upload-access#tab-deadlines');
     }
 
     public function saveTahunAkademik(): void {
         $id = !empty($_POST['id']) ? (int)$_POST['id'] : null;
-        $tahunAkademik = trim($_POST['tahun_akademik'] ?? '');
+        $tahunAkademik = normalize_tahun_akademik($_POST['tahun_akademik'] ?? '');
         $catatan = trim($_POST['catatan'] ?? '');
         $isOpen = isset($_POST['is_open']) ? 1 : 0;
 
@@ -2751,39 +2777,25 @@ class SuperAdminController extends Controller {
             return;
         }
 
-        // Format TA: 1 September s/d 31 Agustus
-        if (preg_match('/^(\d{4})\/(\d{4})$/', $tahunAkademik, $m)) {
-            $tglMulai = $m[1] . '-09-01';
-            $tglSelesai = $m[2] . '-08-31';
-        } else {
-            $tglMulai = !empty($_POST['tanggal_mulai']) ? $_POST['tanggal_mulai'] : date('Y') . '-09-01';
-            $tglSelesai = !empty($_POST['tanggal_selesai']) ? $_POST['tanggal_selesai'] : (date('Y') + 1) . '-08-31';
-        }
+        [$defaultMulai, $defaultSelesai] = $this->resolveAcademicYearDates($tahunAkademik);
+        $tglMulai = !empty($_POST['tanggal_mulai']) ? trim($_POST['tanggal_mulai']) : $defaultMulai;
+        $tglSelesai = !empty($_POST['tanggal_selesai']) ? trim($_POST['tanggal_selesai']) : $defaultSelesai;
 
-        if ($id) {
-            $stmt = $this->db->prepare("
-                UPDATE tahun_akademik_settings 
-                SET tahun_akademik = ?, tanggal_mulai = ?, tanggal_selesai = ?, is_open = ?, catatan = ?
-                WHERE id = ?
-            ");
-            $stmt->execute([$tahunAkademik, $tglMulai, $tglSelesai, $isOpen, $catatan, $id]);
-            Auth::setFlash('success', "Tahun Akademik {$tahunAkademik} berhasil diperbarui.");
-        } else {
-            $stmt = $this->db->prepare("
-                INSERT INTO tahun_akademik_settings (tahun_akademik, tanggal_mulai, tanggal_selesai, is_open, catatan)
-                VALUES (?, ?, ?, ?, ?)
-            ");
-            $stmt->execute([$tahunAkademik, $tglMulai, $tglSelesai, $isOpen, $catatan]);
-            Auth::setFlash('success', "Tahun Akademik {$tahunAkademik} berhasil ditambahkan (Periode 1 Sept - 31 Agt).");
-        }
+        try {
+            $this->db->beginTransaction();
+            $res = $this->syncUnifiedPeriodState($tahunAkademik, $isOpen, $catatan, true, $tglMulai, $tglSelesai);
+            $this->db->commit();
 
-        // Sinkronisasi ke academic_year_deadlines
-        $stmtSync = $this->db->prepare("
-            INSERT INTO academic_year_deadlines (tahun_akademik, is_active, deadline_upload, keterangan)
-            VALUES (?, 0, ?, ?)
-            ON DUPLICATE KEY UPDATE updated_at = NOW()
-        ");
-        $stmtSync->execute([$tahunAkademik, $tglSelesai . ' 23:59:59', $catatan ?: 'Tahun Akademik UNIKA']);
+            $actionLabel = $id ? 'diperbarui' : 'ditambahkan';
+            $statusLabel = $isOpen ? 'Aktif & Dibuka' : 'Ditutup (Nonaktif)';
+            $suffix = ($isOpen === 1 && !empty($res['deadline_cleared'])) ? ' Tenggat lampau otomatis dibebaskan.' : '';
+            Auth::setFlash('success', "Periode Tahun Akademik {$tahunAkademik} berhasil {$actionLabel} ({$statusLabel}).{$suffix}");
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            Auth::setFlash('danger', $e->getMessage());
+        }
 
         redirect('admin/upload-access#tab-deadlines');
     }
@@ -3465,10 +3477,10 @@ class SuperAdminController extends Controller {
             if ($count === 0) {
                 $now = date('Y-m-d H:i:s');
                 $defaultYears = [
-                    ['2026/2027', 1, null, 'Tahun Akademik Berjalan (Aktif)'],
-                    ['2025/2026', 0, '2026-08-31 23:59:59', 'Tahun Lampau (Tutup)'],
-                    ['2024/2025', 0, '2025-08-31 23:59:59', 'Tahun Lampau (Tutup)'],
-                    ['2023/2024', 0, '2024-08-31 23:59:59', 'Tahun Lampau (Tutup)'],
+                    ['2026/2027', 1, null, 'Periode Aktif Dibuka (Bebas Tenggat)'],
+                    ['2025/2026', 1, null, 'Periode Aktif Dibuka (Bebas Tenggat)'],
+                    ['2024/2025', 0, null, 'Periode Lampau (Ditutup)'],
+                    ['2023/2024', 0, null, 'Periode Lampau (Ditutup)'],
                 ];
                 $stmtIns = $this->db->prepare("INSERT IGNORE INTO `academic_year_deadlines` (`tahun_akademik`, `is_active`, `deadline_upload`, `keterangan`, `created_at`) VALUES (?, ?, ?, ?, ?)");
                 foreach ($defaultYears as $row) {
@@ -3515,7 +3527,7 @@ class SuperAdminController extends Controller {
         // Otomatis sinkronkan rekaman antara academic_year_deadlines dan tahun_akademik_settings
         $this->syncAcademicYearTables();
 
-        // 1. Data Terpadu Tahun Akademik (Deadline, Kalender 1 Sept - 31 Agt, Buka/Tutup, dan Dokumen)
+        // 1. Data Terpadu Tahun Akademik (Multi-Periode Aktif, Kalender 1 Sept - 31 Agt, Tenggat Opsional, dan Dokumen)
         $deadlines = $this->db->query("
             SELECT 
                 d.id,
@@ -3526,7 +3538,7 @@ class SuperAdminController extends Controller {
                 s.id as setting_id,
                 s.tanggal_mulai,
                 s.tanggal_selesai,
-                COALESCE(s.is_open, 1) as is_open,
+                d.is_active as is_open,
                 s.catatan as setting_catatan,
                 (SELECT COUNT(*) FROM ppepp_documents doc WHERE doc.tahun_akademik = d.tahun_akademik AND doc.deleted_at IS NULL) as total_dokumen
             FROM academic_year_deadlines d
@@ -3535,6 +3547,7 @@ class SuperAdminController extends Controller {
         ")->fetchAll() ?: [];
 
         $activeAy = get_active_tahun_akademik($this->db);
+        $activeDeadlines = array_values(array_filter($deadlines, fn($t) => (int)($t['is_active'] ?? 0) === 1));
 
         // 2. Data Seluruh Permohonan Izin Buka Akses dari Prodi & Fakultas
         $requests = [];
@@ -3559,15 +3572,16 @@ class SuperAdminController extends Controller {
         $pendingCount = count(array_filter($requests, fn($r) => $r['status'] === 'pending'));
         $approvedCount = count(array_filter($requests, fn($r) => $r['status'] === 'approved'));
 
-        // Statistik agregat
+        // Statistik agregat (berdasarkan sakelar terpadu Status Upload Aktif)
         $totalDocsAll = array_sum(array_column($deadlines, 'total_dokumen'));
-        $openCount = count(array_filter($deadlines, fn($t) => !empty($t['is_open'])));
+        $openCount = count($activeDeadlines);
         $closedCount = count($deadlines) - $openCount;
 
         $this->render('super_admin/upload_access', [
             'pageTitle' => 'Manajemen Tahun Akademik & Akses Upload',
             'deadlines' => $deadlines,
             'activeAy' => $activeAy,
+            'activeDeadlines' => $activeDeadlines,
             'requests' => $requests,
             'pendingCount' => $pendingCount,
             'approvedCount' => $approvedCount,
@@ -3578,7 +3592,106 @@ class SuperAdminController extends Controller {
     }
 
     /**
-     * Helper: Sinkronisasi data antara tabel academic_year_deadlines dan tahun_akademik_settings
+     * Hitung rentang tanggal kalender standar UNIKA (1 September - 31 Agustus) dari Tahun Akademik
+     * @return array{0: string, 1: string}
+     */
+    private function resolveAcademicYearDates(string $tahunAkademik): array {
+        if (preg_match('/^(\d{4})\/(\d{4})$/', $tahunAkademik, $matches)) {
+            return [$matches[1] . '-09-01', $matches[2] . '-08-31'];
+        }
+        return [date('Y') . '-09-01', (date('Y') + 1) . '-08-31'];
+    }
+
+    /**
+     * Helper terpadu untuk menyinkronkan status aktif/dibuka periode pada kedua tabel
+     * (mendukung multi-periode aktif, wajib minimal 1 periode aktif, serta membebaskan
+     * tenggat lampau otomatis saat periode diaktifkan kembali).
+     */
+    private function syncUnifiedPeriodState(
+        string $tahunAkademik,
+        int $isActive,
+        ?string $catatan = null,
+        bool $clearExpiredDeadlineOnActivate = true,
+        ?string $tglMulai = null,
+        ?string $tglSelesai = null
+    ): array {
+        $ta = normalize_tahun_akademik($tahunAkademik);
+        if ($ta === '') {
+            throw new \Exception('Tahun Akademik tidak valid.');
+        }
+
+        $stmtAy = $this->db->prepare("SELECT * FROM academic_year_deadlines WHERE tahun_akademik = ? LIMIT 1");
+        $stmtAy->execute([$ta]);
+        $existingAy = $stmtAy->fetch();
+
+        if ($isActive === 0 && $existingAy && (int)$existingAy['is_active'] === 1) {
+            $activeCount = (int)$this->db->query("SELECT COUNT(*) FROM academic_year_deadlines WHERE is_active = 1")->fetchColumn();
+            if ($activeCount <= 1) {
+                throw new \Exception('Minimal harus ada 1 Tahun Akademik yang tetap aktif dibuka. Aktifkan periode lain terlebih dahulu sebelum menutup periode ini.');
+            }
+        }
+
+        $deadlineCleared = false;
+        if ($existingAy) {
+            $newDeadline = $existingAy['deadline_upload'];
+            if ($isActive === 1 && $clearExpiredDeadlineOnActivate && !empty($newDeadline)) {
+                $dlTs = strtotime($newDeadline);
+                if ($dlTs !== false && $dlTs <= time()) {
+                    $newDeadline = null;
+                    $deadlineCleared = true;
+                }
+            }
+            $finalKeterangan = ($catatan !== null) ? $catatan : ($existingAy['keterangan'] ?? null);
+            $stmtUpdAy = $this->db->prepare("
+                UPDATE academic_year_deadlines
+                SET is_active = ?, deadline_upload = ?, keterangan = ?, updated_at = NOW()
+                WHERE id = ?
+            ");
+            $stmtUpdAy->execute([$isActive, $newDeadline, $finalKeterangan, $existingAy['id']]);
+        } else {
+            $defaultKet = $catatan !== null ? $catatan : ($isActive ? 'Periode Aktif Dibuka' : 'Periode Nonaktif');
+            $stmtInsAy = $this->db->prepare("
+                INSERT INTO academic_year_deadlines (tahun_akademik, is_active, deadline_upload, keterangan, created_at)
+                VALUES (?, ?, NULL, ?, NOW())
+            ");
+            $stmtInsAy->execute([$ta, $isActive, $defaultKet]);
+        }
+
+        [$defMulai, $defSelesai] = $this->resolveAcademicYearDates($ta);
+        $stmtSet = $this->db->prepare("SELECT * FROM tahun_akademik_settings WHERE tahun_akademik = ? LIMIT 1");
+        $stmtSet->execute([$ta]);
+        $existingSet = $stmtSet->fetch();
+
+        if ($existingSet) {
+            $finalMulai = $tglMulai ?: ($existingSet['tanggal_mulai'] ?: $defMulai);
+            $finalSelesai = $tglSelesai ?: ($existingSet['tanggal_selesai'] ?: $defSelesai);
+            $finalCatatan = ($catatan !== null) ? $catatan : ($existingSet['catatan'] ?? 'Tahun Akademik');
+            $stmtUpdSet = $this->db->prepare("
+                UPDATE tahun_akademik_settings
+                SET tanggal_mulai = ?, tanggal_selesai = ?, is_open = ?, catatan = ?
+                WHERE id = ?
+            ");
+            $stmtUpdSet->execute([$finalMulai, $finalSelesai, $isActive, $finalCatatan, $existingSet['id']]);
+        } else {
+            $finalMulai = $tglMulai ?: $defMulai;
+            $finalSelesai = $tglSelesai ?: $defSelesai;
+            $finalCatatan = ($catatan !== null) ? $catatan : ($isActive ? 'Periode Aktif Dibuka' : 'Periode Nonaktif');
+            $stmtInsSet = $this->db->prepare("
+                INSERT INTO tahun_akademik_settings (tahun_akademik, tanggal_mulai, tanggal_selesai, is_open, catatan)
+                VALUES (?, ?, ?, ?, ?)
+            ");
+            $stmtInsSet->execute([$ta, $finalMulai, $finalSelesai, $isActive, $finalCatatan]);
+        }
+
+        return [
+            'tahun_akademik' => $ta,
+            'is_active' => $isActive,
+            'deadline_cleared' => $deadlineCleared
+        ];
+    }
+
+    /**
+     * Helper: Sinkronisasi data yang belum ada antara tabel academic_year_deadlines dan tahun_akademik_settings
      */
     private function syncAcademicYearTables(): void {
         try {
@@ -3592,13 +3705,7 @@ class SuperAdminController extends Controller {
 
             foreach ($missingInSettings as $m) {
                 $ta = $m['tahun_akademik'];
-                if (preg_match('/^(\d{4})\/(\d{4})$/', $ta, $matches)) {
-                    $tMulai = $matches[1] . '-09-01';
-                    $tSelesai = $matches[2] . '-08-31';
-                } else {
-                    $tMulai = date('Y') . '-09-01';
-                    $tSelesai = (date('Y') + 1) . '-08-31';
-                }
+                [$tMulai, $tSelesai] = $this->resolveAcademicYearDates($ta);
                 $isOpen = ($m['is_active'] == 1) ? 1 : 0;
                 $stmt = $this->db->prepare("
                     INSERT IGNORE INTO tahun_akademik_settings (tahun_akademik, tanggal_mulai, tanggal_selesai, is_open, catatan)
@@ -3607,9 +3714,9 @@ class SuperAdminController extends Controller {
                 $stmt->execute([$ta, $tMulai, $tSelesai, $isOpen, 'Tahun Akademik']);
             }
 
-            // Data di tahun_akademik_settings yang belum ada di academic_year_deadlines
+            // Data di tahun_akademik_settings yang belum ada di academic_year_deadlines (default bebas tenggat)
             $missingInDeadlines = $this->db->query("
-                SELECT s.tahun_akademik, s.is_open, s.tanggal_selesai
+                SELECT s.tahun_akademik, s.is_open
                 FROM tahun_akademik_settings s
                 LEFT JOIN academic_year_deadlines d ON s.tahun_akademik = d.tahun_akademik
                 WHERE d.id IS NULL
@@ -3617,12 +3724,12 @@ class SuperAdminController extends Controller {
 
             foreach ($missingInDeadlines as $m) {
                 $ta = $m['tahun_akademik'];
-                $deadline = !empty($m['tanggal_selesai']) ? $m['tanggal_selesai'] . ' 23:59:59' : null;
+                $isAct = ($m['is_open'] == 1) ? 1 : 0;
                 $stmt = $this->db->prepare("
                     INSERT IGNORE INTO academic_year_deadlines (tahun_akademik, is_active, deadline_upload, keterangan)
-                    VALUES (?, ?, ?, ?)
+                    VALUES (?, ?, NULL, ?)
                 ");
-                $stmt->execute([$ta, 0, $deadline, 'Sinkronisasi dari Pengaturan Periode']);
+                $stmt->execute([$ta, $isAct, 'Sinkronisasi dari Pengaturan Periode']);
             }
         } catch (\Throwable $e) {
             // Silently continue
@@ -3630,7 +3737,7 @@ class SuperAdminController extends Controller {
     }
 
     /**
-     * Simpan / Perbarui Tenggat Waktu & Tahun Akademik (LPM)
+     * Simpan / Perbarui Tenggat Waktu & Tambah Tahun Akademik (LPM)
      */
     public function saveAcademicDeadline(): void {
         if (!Auth::canActionLpmMenu('upload_access')) {
@@ -3650,14 +3757,14 @@ class SuperAdminController extends Controller {
         $tahunAkademik = normalize_tahun_akademik($_POST['tahun_akademik'] ?? '');
         $hasDeadline = isset($_POST['has_deadline']) ? ((int)$_POST['has_deadline'] === 1) : (!empty($_POST['deadline_upload']));
         $deadlineUpload = ($hasDeadline && !empty($_POST['deadline_upload'])) ? trim($_POST['deadline_upload']) : null;
-        $keterangan = trim($_POST['keterangan'] ?? '');
+        $hasKeteranganParam = array_key_exists('keterangan', $_POST);
+        $keteranganInput = trim($_POST['keterangan'] ?? '');
         $isActive = isset($_POST['is_active']) ? ((int)$_POST['is_active'] === 1 ? 1 : 0) : null;
 
         try {
             $this->db->beginTransaction();
 
             if ($id) {
-                // Ambil data existing terlebih dahulu
                 $stmtOld = $this->db->prepare("SELECT * FROM academic_year_deadlines WHERE id = ?");
                 $stmtOld->execute([$id]);
                 $existing = $stmtOld->fetch();
@@ -3668,17 +3775,16 @@ class SuperAdminController extends Controller {
 
                 $finalTa = !empty($tahunAkademik) ? $tahunAkademik : $existing['tahun_akademik'];
                 $finalIsActive = ($isActive !== null) ? $isActive : (int)$existing['is_active'];
+                $finalKet = $hasKeteranganParam ? $keteranganInput : ($existing['keterangan'] ?? null);
 
-                if ($finalIsActive === 1) {
-                    $this->db->exec("UPDATE academic_year_deadlines SET is_active = 0");
-                }
+                $this->syncUnifiedPeriodState($finalTa, $finalIsActive, $finalKet, false);
 
                 $stmt = $this->db->prepare("
                     UPDATE academic_year_deadlines 
-                    SET tahun_akademik = ?, is_active = ?, deadline_upload = ?, keterangan = ?, updated_at = NOW()
+                    SET tahun_akademik = ?, deadline_upload = ?, updated_at = NOW()
                     WHERE id = ?
                 ");
-                $stmt->execute([$finalTa, $finalIsActive, $deadlineUpload, $keterangan, $id]);
+                $stmt->execute([$finalTa, $deadlineUpload, $id]);
                 $actionType = 'UPDATE';
                 $tahunAkademik = $finalTa;
             } else {
@@ -3686,26 +3792,29 @@ class SuperAdminController extends Controller {
                     throw new \Exception('Tahun akademik wajib diisi.');
                 }
 
-                $finalIsActive = ($isActive !== null) ? $isActive : 0;
-                if ($finalIsActive === 1) {
-                    $this->db->exec("UPDATE academic_year_deadlines SET is_active = 0");
-                }
+                $finalIsActive = ($isActive !== null) ? $isActive : 1;
+                $finalKet = $keteranganInput !== '' ? $keteranganInput : ($finalIsActive ? 'Periode Aktif Dibuka' : 'Periode Nonaktif');
 
-                $stmt = $this->db->prepare("
-                    INSERT INTO academic_year_deadlines (tahun_akademik, is_active, deadline_upload, keterangan, created_at)
-                    VALUES (?, ?, ?, ?, NOW())
-                    ON DUPLICATE KEY UPDATE is_active = VALUES(is_active), deadline_upload = VALUES(deadline_upload), keterangan = VALUES(keterangan), updated_at = NOW()
+                $this->syncUnifiedPeriodState($tahunAkademik, $finalIsActive, $finalKet, false);
+
+                $stmtUpdDl = $this->db->prepare("
+                    UPDATE academic_year_deadlines
+                    SET deadline_upload = ?, updated_at = NOW()
+                    WHERE tahun_akademik = ?
                 ");
-                $stmt->execute([$tahunAkademik, $finalIsActive, $deadlineUpload, $keterangan]);
-                $id = (int)$this->db->lastInsertId();
+                $stmtUpdDl->execute([$deadlineUpload, $tahunAkademik]);
+
+                $stmtId = $this->db->prepare("SELECT id FROM academic_year_deadlines WHERE tahun_akademik = ? LIMIT 1");
+                $stmtId->execute([$tahunAkademik]);
+                $id = (int)$stmtId->fetchColumn();
                 $actionType = 'CREATE';
             }
 
             $this->db->commit();
 
-            $deadlineLabel = $deadlineUpload ? date('d M Y, H:i', strtotime($deadlineUpload)) . ' WIB' : 'Tanpa Batasan (Bebas)';
+            $deadlineLabel = $deadlineUpload ? date('d M Y, H:i', strtotime($deadlineUpload)) . ' WIB' : 'Bebas Tenggat Waktu';
             AuditLogger::log($actionType, 'Pengaturan Tenggat Akademik', (string)$id, "TA {$tahunAkademik} (Deadline: {$deadlineLabel})");
-            Auth::setFlash('success', "Pengaturan batas tenggat Tahun Akademik {$tahunAkademik} berhasil disimpan.");
+            Auth::setFlash('success', "Pengaturan Tahun Akademik {$tahunAkademik} ({$deadlineLabel}) berhasil disimpan.");
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
@@ -3717,7 +3826,7 @@ class SuperAdminController extends Controller {
     }
 
     /**
-     * Switch On/Off Tahun Akademik Aktif (AJAX atau POST)
+     * Switch On/Off Multi-Periode Tahun Akademik Aktif (AJAX atau POST)
      */
     public function toggleActiveAcademicYear(): void {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -3755,36 +3864,29 @@ class SuperAdminController extends Controller {
             }
 
             $this->db->beginTransaction();
+            $res = $this->syncUnifiedPeriodState($targetAy['tahun_akademik'], $isActive, null, true);
+            $this->db->commit();
 
             if ($isActive === 1) {
-                // Nonaktifkan semua tahun akademik lain
-                $this->db->exec("UPDATE academic_year_deadlines SET is_active = 0");
-                // Aktifkan tahun akademik terpilih
-                $stmtUpd = $this->db->prepare("UPDATE academic_year_deadlines SET is_active = 1, updated_at = NOW() WHERE id = ?");
-                $stmtUpd->execute([$id]);
-                $msg = "Tahun Akademik {$targetAy['tahun_akademik']} sekarang AKTIF sebagai tahun akademik berjalan.";
+                $msg = "Periode {$targetAy['tahun_akademik']} sekarang AKTIF & DIBUKA untuk pengunggahan"
+                    . (!empty($res['deadline_cleared']) ? ' (tenggat lampau otomatis dibebaskan).' : '.');
             } else {
-                // Cek apakah ini satu-satunya tahun akademik yang aktif
-                $activeCount = (int)$this->db->query("SELECT COUNT(*) FROM academic_year_deadlines WHERE is_active = 1")->fetchColumn();
-                if ($activeCount <= 1 && $targetAy['is_active'] == 1) {
-                    throw new \Exception('Minimal harus ada 1 Tahun Akademik yang aktif berjalan. Untuk mengubahnya, silakan aktifkan tahun akademik lain.');
-                }
-                $stmtUpd = $this->db->prepare("UPDATE academic_year_deadlines SET is_active = 0, updated_at = NOW() WHERE id = ?");
-                $stmtUpd->execute([$id]);
-                $msg = "Tahun Akademik {$targetAy['tahun_akademik']} dinonaktifkan.";
+                $msg = "Periode {$targetAy['tahun_akademik']} dinonaktifkan (ditutup untuk pengunggahan).";
             }
-
-            $this->db->commit();
 
             AuditLogger::log('UPDATE', 'Tahun Akademik Aktif', (string)$id, "Tahun Akademik {$targetAy['tahun_akademik']} status aktif diubah: {$isActive}");
 
             if ($isAjax) {
+                $activeList = get_active_tahun_akademik_list($this->db);
                 header('Content-Type: application/json');
                 echo json_encode([
                     'success' => true,
                     'message' => $msg,
                     'tahun_akademik' => $targetAy['tahun_akademik'],
-                    'is_active' => $isActive
+                    'is_active' => $isActive,
+                    'is_open' => $isActive,
+                    'deadline_cleared' => $res['deadline_cleared'],
+                    'active_years' => array_values(array_column($activeList, 'tahun_akademik'))
                 ]);
                 exit;
             }
