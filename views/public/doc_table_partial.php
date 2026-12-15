@@ -140,6 +140,7 @@ $unitTypeLabel = $unitTypeLabel ?? 'Admin Unit';
                                                                 data-file-id="<?= $fItem['id'] ?? '' ?>"
                                                                 data-pdf-url="<?= base_url($fItem['file_path']) ?>" 
                                                                 data-doc-title="<?= htmlspecialchars($fItem['file_name']) ?>"
+                                                                data-doc-siklus="<?= htmlspecialchars($doc['siklus'] ?? '') ?>"
                                                                 data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                                 data-doc-narasi="<?= htmlspecialchars($fItem['narasi'] ?? '') ?>"
                                                                 data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($fItem, $doc, true)) ?>"
@@ -184,6 +185,7 @@ $unitTypeLabel = $unitTypeLabel ?? 'Admin Unit';
                                                     data-file-id="<?= $singleFile['id'] ?? '' ?>"
                                                     data-pdf-url="<?= base_url($singleFile['file_path']) ?>" 
                                                     data-doc-title="<?= htmlspecialchars($singleFile['file_name']) ?>"
+                                                    data-doc-siklus="<?= htmlspecialchars($doc['siklus'] ?? '') ?>"
                                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                     data-doc-narasi="<?= htmlspecialchars($singleFile['narasi'] ?? '') ?>"
                                                     data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($singleFile, $doc, true)) ?>"
@@ -242,6 +244,7 @@ $unitTypeLabel = $unitTypeLabel ?? 'Admin Unit';
                                                                 data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($linkObj, $doc, true)) ?>"
                                                                 data-can-access="<?= $canAccessLink ? 1 : 0 ?>"
                                                                 data-can-download="<?= $gCanDl ?>"
+                                                                data-doc-siklus="<?= htmlspecialchars($doc['siklus'] ?? '') ?>"
                                                                 data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>">
                                                             <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
                                                                 <span class="d-flex align-items-center gap-1.5 fw-semibold text-primary text-truncate">
@@ -277,6 +280,7 @@ $unitTypeLabel = $unitTypeLabel ?? 'Admin Unit';
                                                 data-is-link="1"
                                                 data-link-url="<?= htmlspecialchars($singleLink['url']) ?>" 
                                                 data-doc-title="<?= htmlspecialchars($doc['nama_dokumen']) ?>"
+                                                data-doc-siklus="<?= htmlspecialchars($doc['siklus'] ?? '') ?>"
                                                 data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                 data-doc-narasi="<?= htmlspecialchars($singleLink['narasi'] ?? '') ?>"
                                                 data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($singleLink, $doc, true)) ?>"

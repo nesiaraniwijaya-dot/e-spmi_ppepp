@@ -267,7 +267,10 @@ $totalDocs = count($documents);
                                             ?>
                                                 <button type="button" class="btn btn-sm btn-light border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1 shadow-2xs"
                                                         data-bs-toggle="modal" data-bs-target="#pdfPreviewModal"
+                                                        data-doc-id="<?= $pDoc['id'] ?>"
                                                         data-doc-title="<?= htmlspecialchars($pDoc['nama_dokumen']) ?>"
+                                                        data-doc-ta="<?= htmlspecialchars($pDoc['tahun_akademik'] ?? '') ?>"
+                                                        data-doc-siklus="<?= htmlspecialchars($pDoc['siklus'] ?? '') ?>"
                                                         data-pdf-url="<?= base_url($pf0['file_path']) ?>"
                                                         data-file-type="<?= htmlspecialchars($pf0Meta['type']) ?>"
                                                         data-file-ext="<?= htmlspecialchars($pf0Meta['ext']) ?>"
@@ -288,7 +291,10 @@ $totalDocs = count($documents);
                                             ?>
                                                 <button type="button" class="btn btn-sm btn-light border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1 shadow-2xs"
                                                         data-bs-toggle="modal" data-bs-target="#pdfPreviewModal"
+                                                        data-doc-id="<?= $pDoc['id'] ?>"
                                                         data-doc-title="<?= htmlspecialchars($pDoc['nama_dokumen']) ?>"
+                                                        data-doc-ta="<?= htmlspecialchars($pDoc['tahun_akademik'] ?? '') ?>"
+                                                        data-doc-siklus="<?= htmlspecialchars($pDoc['siklus'] ?? '') ?>"
                                                         data-pdf-url="<?= base_url($pDoc['file_path']) ?>"
                                                         data-file-type="<?= htmlspecialchars($legMeta['type']) ?>"
                                                         data-file-ext="<?= htmlspecialchars($legMeta['ext']) ?>"
@@ -438,7 +444,10 @@ $totalDocs = count($documents);
                                             ?>
                                                 <button type="button" class="btn btn-sm btn-light border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1 shadow-2xs"
                                                         data-bs-toggle="modal" data-bs-target="#pdfPreviewModal"
+                                                        data-doc-id="<?= $sDoc['id'] ?>"
                                                         data-doc-title="<?= htmlspecialchars($sDoc['nama_dokumen']) ?>"
+                                                        data-doc-ta="<?= htmlspecialchars($sDoc['tahun_akademik'] ?? '') ?>"
+                                                        data-doc-siklus="<?= htmlspecialchars($sDoc['siklus'] ?? '') ?>"
                                                         data-pdf-url="<?= base_url($sf0['file_path']) ?>"
                                                         data-file-type="<?= htmlspecialchars($sf0Meta['type']) ?>"
                                                         data-file-ext="<?= htmlspecialchars($sf0Meta['ext']) ?>"

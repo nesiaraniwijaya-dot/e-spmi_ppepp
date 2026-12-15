@@ -301,6 +301,7 @@ class ApiController extends Controller {
                     'success' => true,
                     'document_id' => $docId,
                     'cycle_id' => 0,
+                    'current_siklus' => strtolower(trim($doc['siklus'] ?? '')),
                     'cycle_title' => $doc['nama_dokumen'],
                     'documents' => []
                 ]);
@@ -326,6 +327,7 @@ class ApiController extends Controller {
                     'success' => true,
                     'document_id' => $docId,
                     'cycle_id' => $cycleId,
+                    'current_siklus' => strtolower(trim($doc['siklus'] ?? '')),
                     'cycle_title' => $cycleTitle,
                     'documents' => []
                 ]);
@@ -429,6 +431,7 @@ class ApiController extends Controller {
                 'success' => true,
                 'document_id' => $docId,
                 'cycle_id' => $cycleId,
+                'current_siklus' => strtolower(trim($doc['siklus'] ?? '')),
                 'cycle_title' => $cycleTitle,
                 'documents' => $docsOut
             ]);

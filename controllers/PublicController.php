@@ -661,6 +661,7 @@ class PublicController extends Controller {
             'doc' => [
                 'id' => $doc['id'],
                 'nama_dokumen' => $doc['nama_dokumen'],
+                'siklus' => $doc['siklus'] ?? '',
                 'tahun_akademik' => $doc['tahun_akademik'] ?? '',
                 'is_link' => $isFirstLink ? 1 : 0,
                 'link_url' => $firstLink['url'] ?? '',

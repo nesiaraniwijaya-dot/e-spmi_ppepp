@@ -397,6 +397,35 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         }
 
+        const PDF_SIKLUS_META = {
+            penetapan:    { code: 'P1', label: 'Penetapan',    icon: 'fa-compass',        style: 'background:#2563EB; color:#FFFFFF; border-color:rgba(147,197,253,0.45) !important;' },
+            pelaksanaan:  { code: 'P2', label: 'Pelaksanaan',  icon: 'fa-gears',          style: 'background:#059669; color:#FFFFFF; border-color:rgba(110,231,183,0.45) !important;' },
+            evaluasi:     { code: 'E',  label: 'Evaluasi',     icon: 'fa-chart-line',     style: 'background:#D97706; color:#FFFFFF; border-color:rgba(253,224,71,0.45) !important;' },
+            pengendalian: { code: 'P3', label: 'Pengendalian', icon: 'fa-sliders',        style: 'background:#7C3AED; color:#FFFFFF; border-color:rgba(196,181,253,0.45) !important;' },
+            peningkatan:  { code: 'P4', label: 'Peningkatan',  icon: 'fa-arrow-trend-up', style: 'background:#0891B2; color:#FFFFFF; border-color:rgba(103,232,249,0.45) !important;' }
+        };
+
+        function applyPdfSiklusBadge(rawSiklus) {
+            const siklusBadgeEl = document.getElementById('pdfSiklusBadge');
+            if (!siklusBadgeEl) return;
+            const key = String(rawSiklus || '').toLowerCase().trim();
+            const meta = PDF_SIKLUS_META[key];
+            if (meta) {
+                siklusBadgeEl.setAttribute('style', `font-size:0.68rem; ${meta.style}`);
+                siklusBadgeEl.innerHTML = `<i class="fas ${meta.icon} me-1"></i>Siklus: ${meta.label} (${meta.code})`;
+                siklusBadgeEl.style.display = 'inline-flex';
+                siklusBadgeEl.classList.add('align-items-center');
+            } else if (key !== '') {
+                siklusBadgeEl.setAttribute('style', 'font-size:0.68rem; background:#334155; color:#FFFFFF; border-color:rgba(255,255,255,0.25) !important;');
+                siklusBadgeEl.innerHTML = `<i class="fas fa-arrows-spin me-1"></i>Siklus: ${escapeHtmlStr(rawSiklus)}`;
+                siklusBadgeEl.style.display = 'inline-flex';
+                siklusBadgeEl.classList.add('align-items-center');
+            } else {
+                siklusBadgeEl.innerHTML = '';
+                siklusBadgeEl.style.display = 'none';
+            }
+        }
+
         function loadPdfModalContent(button) {
             if (!button) return;
 
@@ -412,6 +441,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const canDownload = parseInt(button.getAttribute('data-can-download') || '0', 10);
             const canAccess = parseInt(button.getAttribute('data-can-access') || '1', 10);
             const docTa = button.getAttribute('data-doc-ta') || '';
+            const rowParent = button.closest('tr.doc-row');
+            const docSiklus = button.getAttribute('data-doc-siklus') || (rowParent ? (rowParent.getAttribute('data-siklus') || '') : '') || '';
 
             const allowDownload = isUserLoggedIn || canDownload === 1;
             const hasUnlimitedPreview = isUserLoggedIn || publicLimit === 0;
@@ -501,6 +532,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             if (modalTitle) modalTitle.textContent = docTitle;
+            applyPdfSiklusBadge(docSiklus);
             if (taBadge) {
                 if (docTa) {
                     taBadge.innerHTML = `<i class="far fa-calendar-alt me-1"></i>TA ${docTa}`;
@@ -583,6 +615,9 @@ document.addEventListener('DOMContentLoaded', function () {
                             .then(res => res.ok ? res.json() : null)
                             .then(cyData => {
                                 if (thisCycleFetchId !== window._cycleRefFetchId) return;
+                                if (!docSiklus && cyData && cyData.current_siklus) {
+                                    applyPdfSiklusBadge(cyData.current_siklus);
+                                }
                                 if (!cyData || !cyData.success || !Array.isArray(cyData.documents) || cyData.documents.length <= 1) return;
 
                                 if (cycleRefTitle) cycleRefTitle.textContent = cyData.cycle_title || docTitle;
@@ -638,6 +673,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                         mockStageBtn.setAttribute('data-can-download', '1');
                                         mockStageBtn.setAttribute('data-can-access', '1');
                                         mockStageBtn.setAttribute('data-public-limit', '0');
+                                        mockStageBtn.setAttribute('data-doc-siklus', targetStage.siklus || '');
                                         mockStageBtn.setAttribute('data-doc-ta', targetStage.tahun_akademik || docTa);
                                         mockStageBtn.setAttribute('data-doc-title', `[${targetStage.siklus_code} • ${targetStage.siklus_label}] ${targetStage.nama_dokumen}`);
 
@@ -721,6 +757,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 mockBtn.setAttribute('data-can-download', fileObj.can_download !== undefined ? fileObj.can_download : canDownload);
                                 mockBtn.setAttribute('data-can-access', fileObj.can_access !== undefined ? fileObj.can_access : canAccess);
                                 mockBtn.setAttribute('data-public-limit', fileObj.public_limit !== undefined ? fileObj.public_limit : publicLimit);
+                                mockBtn.setAttribute('data-doc-siklus', docSiklus);
                                 mockBtn.setAttribute('data-doc-ta', docTa);
                                 mockBtn.setAttribute('data-preserve-multifiles', '1');
                                 if (preserveCycleRef || (cycleRefWrap && cycleRefWrap.style.display !== 'none')) {
@@ -782,10 +819,11 @@ document.addEventListener('DOMContentLoaded', function () {
             if (standarWrap) {
                 if (docStandar && docStandar.trim() !== '') {
                     standarWrap.innerHTML = `
-                        <span class="small fw-semibold text-white-50 me-1" style="font-size:0.72rem;">
-                            <i class="fas fa-bookmark text-info me-1"></i> Standar Mutu:
-                        </span>
-                        ${docStandar}
+                        <div class="small fw-semibold text-white-50 d-flex align-items-center gap-1.5" style="font-size:0.72rem;">
+                            <i class="fas fa-bookmark text-info"></i>
+                            <span>Standar Mutu:</span>
+                        </div>
+                        <div class="d-flex flex-column gap-1.5 w-100">${docStandar}</div>
                     `;
                     standarWrap.style.display = 'flex';
                     hasRibbon = true;
@@ -1893,6 +1931,11 @@ document.addEventListener('DOMContentLoaded', function () {
             const narasiText = document.getElementById('pdfModalNarasiText');
             if (narasiWrap) narasiWrap.style.display = 'none';
             if (narasiText) narasiText.textContent = '';
+            const siklusBadgeEl = document.getElementById('pdfSiklusBadge');
+            if (siklusBadgeEl) {
+                siklusBadgeEl.innerHTML = '';
+                siklusBadgeEl.style.display = 'none';
+            }
 
             const reviewStickyBar = document.getElementById('pdfReviewStickyBar');
             if (reviewStickyBar) reviewStickyBar.style.display = 'none';
@@ -2177,6 +2220,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         dummyBtn.setAttribute('data-pdf-url', doc.file_path || '');
                     }
                     dummyBtn.setAttribute('data-doc-title', doc.file_name || doc.nama_dokumen || 'Dokumen Mutu');
+                    dummyBtn.setAttribute('data-doc-siklus', doc.siklus || '');
                     dummyBtn.setAttribute('data-doc-ta', doc.tahun_akademik || '');
                     dummyBtn.setAttribute('data-doc-narasi', doc.narasi || '');
                     dummyBtn.setAttribute('data-doc-standar', doc.standar_html || '');

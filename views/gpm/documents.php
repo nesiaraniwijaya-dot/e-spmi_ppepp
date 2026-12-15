@@ -805,6 +805,7 @@ function openGpmRelatedPpeppModal(docId) {
                                             data-file-ext="${escapeHtmlGpm(f.file_ext)}"
                                             data-doc-title="${escapeHtmlGpm(f.name)}"
                                             data-doc-narasi="${escapeHtmlGpm(f.narasi)}"
+                                            data-doc-siklus="${escapeHtmlGpm(d.siklus || '')}"
                                             data-doc-ta="${escapeHtmlGpm(d.tahun_akademik)}"
                                             data-public-limit="0" data-can-download="1" data-can-access="1">
                                         <i class="fas fa-eye me-1"></i>Pratinjau
@@ -841,6 +842,7 @@ function openGpmRelatedPpeppModal(docId) {
                                         data-link-url="${escapeHtmlGpm(normLUrl)}"
                                         data-doc-title="${escapeHtmlGpm(d.nama_dokumen + ' (' + linkLabel + ')')}"
                                         data-doc-narasi="${escapeHtmlGpm(l.narasi || '')}"
+                                        data-doc-siklus="${escapeHtmlGpm(d.siklus || '')}"
                                         data-doc-ta="${escapeHtmlGpm(d.tahun_akademik)}"
                                         data-can-access="1" data-can-download="1">
                                     <i class="fas fa-eye me-1"></i>Pratinjau

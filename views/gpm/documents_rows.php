@@ -66,6 +66,7 @@ if (!empty($documents)):
                                                             data-public-limit="0" 
                                                             data-can-download="1"
                                                             data-can-access="1"
+                                                            data-doc-siklus="<?= htmlspecialchars($doc['siklus'] ?? '') ?>"
                                                             data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                             style="font-size: 0.72rem;" title="Pratinjau <?= htmlspecialchars($singleMeta['label']) ?>">
                                                         <i class="<?= $singleMeta['icon'] ?> <?= $singleMeta['color_class'] ?>"></i> <?= htmlspecialchars($singleMeta['tag']) ?>
@@ -100,6 +101,7 @@ if (!empty($documents)):
                                                                         data-public-limit="0"
                                                                         data-can-download="1"
                                                                         data-can-access="1"
+                                                                        data-doc-siklus="<?= htmlspecialchars($doc['siklus'] ?? '') ?>"
                                                                         data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>">
                                                                     <div class="d-flex align-items-center justify-content-between gap-1.5 mb-0.5">
                                                                         <div class="d-flex align-items-center gap-1.5 fw-semibold text-dark text-truncate">
@@ -139,6 +141,7 @@ if (!empty($documents)):
                                                             data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($singleL, $doc, true)) ?>" 
                                                             data-can-access="1" 
                                                             data-can-download="1"
+                                                            data-doc-siklus="<?= htmlspecialchars($doc['siklus'] ?? '') ?>"
                                                             data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                             style="font-size: 0.72rem;" title="Pratinjau Link GDrive">
                                                         <i class="fab fa-google-drive"></i> GDrive
@@ -169,6 +172,7 @@ if (!empty($documents)):
                                                                         data-doc-standar="<?= htmlspecialchars(render_item_standar_badges($lItem, $doc, true)) ?>"  
                                                                         data-can-access="1" 
                                                                         data-can-download="1"
+                                                                        data-doc-siklus="<?= htmlspecialchars($doc['siklus'] ?? '') ?>"
                                                                         data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>">
                                                                     <div class="d-flex align-items-center justify-content-between gap-1.5 mb-0.5">
                                                                         <div class="d-flex align-items-center gap-1.5 fw-semibold text-primary text-truncate">
@@ -362,6 +366,7 @@ if (!empty($documents)):
                                                     data-link-url="<?= $previewLinkUrl ?>"
                                                     data-doc-narasi="<?= htmlspecialchars($previewNarasi, ENT_QUOTES) ?>"
                                                     data-doc-standar="<?= htmlspecialchars($previewStandar, ENT_QUOTES) ?>"
+                                                    data-doc-siklus="<?= htmlspecialchars($doc['siklus'] ?? '') ?>"
                                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                     data-all-files="<?= htmlspecialchars(json_encode($allFilesData), ENT_QUOTES) ?>"
                                                     data-review-source="#gpmReviewTemplate_<?= $doc['id'] ?>"
@@ -387,6 +392,7 @@ if (!empty($documents)):
                                                     data-link-url="<?= $previewLinkUrl ?>"
                                                     data-doc-narasi="<?= htmlspecialchars($previewNarasi, ENT_QUOTES) ?>"
                                                     data-doc-standar="<?= htmlspecialchars($previewStandar, ENT_QUOTES) ?>"
+                                                    data-doc-siklus="<?= htmlspecialchars($doc['siklus'] ?? '') ?>"
                                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                     data-all-files="<?= htmlspecialchars(json_encode($allFilesData), ENT_QUOTES) ?>"
                                                     data-review-source="#gpmReviewTemplate_<?= $doc['id'] ?>"
@@ -412,6 +418,7 @@ if (!empty($documents)):
                                                     data-link-url="<?= $previewLinkUrl ?>"
                                                     data-doc-narasi="<?= htmlspecialchars($previewNarasi, ENT_QUOTES) ?>"
                                                     data-doc-standar="<?= htmlspecialchars($previewStandar, ENT_QUOTES) ?>"
+                                                    data-doc-siklus="<?= htmlspecialchars($doc['siklus'] ?? '') ?>"
                                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                     data-all-files="<?= htmlspecialchars(json_encode($allFilesData), ENT_QUOTES) ?>"
                                                     data-review-source="#gpmReviewTemplate_<?= $doc['id'] ?>"
@@ -437,6 +444,7 @@ if (!empty($documents)):
                                                     data-link-url="<?= $previewLinkUrl ?>"
                                                     data-doc-narasi="<?= htmlspecialchars($previewNarasi, ENT_QUOTES) ?>"
                                                     data-doc-standar="<?= htmlspecialchars($previewStandar, ENT_QUOTES) ?>"
+                                                    data-doc-siklus="<?= htmlspecialchars($doc['siklus'] ?? '') ?>"
                                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                     data-all-files="<?= htmlspecialchars(json_encode($allFilesData), ENT_QUOTES) ?>"
                                                     data-review-source="#gpmReviewTemplate_<?= $doc['id'] ?>"
@@ -611,6 +619,7 @@ if (!empty($documents)):
                                                                     data-public-limit="0" 
                                                                     data-can-download="1"
                                                                     data-can-access="1"
+                                                                    data-doc-siklus="<?= htmlspecialchars($doc['siklus'] ?? '') ?>"
                                                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                                     style="font-size: 0.78rem;">
                                                                 <i class="fas fa-eye"></i> Pratinjau
@@ -678,6 +687,7 @@ if (!empty($documents)):
                                                                     data-doc-standar="<?= htmlspecialchars($subBadgesHtml) ?>" 
                                                                     data-can-access="1" 
                                                                     data-can-download="1"
+                                                                    data-doc-siklus="<?= htmlspecialchars($doc['siklus'] ?? '') ?>"
                                                                     data-doc-ta="<?= htmlspecialchars($doc['tahun_akademik'] ?? '') ?>"
                                                                     style="font-size: 0.78rem;">
                                                                 <i class="fas fa-eye"></i> Pratinjau

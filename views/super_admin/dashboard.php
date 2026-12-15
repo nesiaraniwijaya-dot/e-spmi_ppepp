@@ -248,6 +248,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                                 data-file-type="<?= htmlspecialchars($firstFMeta['type']) ?>"
                                                 data-file-ext="<?= htmlspecialchars($firstFMeta['ext']) ?>"
                                                 data-doc-title="<?= htmlspecialchars($firstF['file_name']) ?>"
+                                                data-doc-siklus="<?= htmlspecialchars($udoc['siklus'] ?? '') ?>"
                                                 data-doc-ta="<?= htmlspecialchars($udoc['tahun_akademik'] ?? '') ?>"
                                                 data-public-limit="0" data-can-download="1" data-can-access="1"
                                                 style="font-size: 0.72rem;">
@@ -262,6 +263,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                                 data-file-type="<?= htmlspecialchars($udMeta['type']) ?>"
                                                 data-file-ext="<?= htmlspecialchars($udMeta['ext']) ?>"
                                                 data-doc-title="<?= htmlspecialchars($udoc['nama_dokumen']) ?>"
+                                                data-doc-siklus="<?= htmlspecialchars($udoc['siklus'] ?? '') ?>"
                                                 data-doc-ta="<?= htmlspecialchars($udoc['tahun_akademik'] ?? '') ?>"
                                                 data-public-limit="0" data-can-download="1" data-can-access="1"
                                                 style="font-size: 0.72rem;">
@@ -273,6 +275,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                                                 data-is-link="1"
                                                 data-link-url="<?= htmlspecialchars($udocLinks[0]['url'], ENT_QUOTES) ?>"
                                                 data-doc-title="<?= htmlspecialchars($udoc['nama_dokumen']) ?>"
+                                                data-doc-siklus="<?= htmlspecialchars($udoc['siklus'] ?? '') ?>"
                                                 data-doc-ta="<?= htmlspecialchars($udoc['tahun_akademik'] ?? '') ?>"
                                                 data-public-limit="0" data-can-download="1" data-can-access="1"
                                                 style="font-size: 0.72rem;">

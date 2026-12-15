@@ -30,8 +30,9 @@
                             <h5 class="modal-title fs-6 fw-bold mb-0 text-white text-truncate" id="pdfPreviewModalLabel">
                                 Pratinjau Dokumen Mutu
                             </h5>
-                            <div class="d-flex align-items-center gap-2 mt-0.5">
+                            <div class="d-flex align-items-center flex-wrap gap-2 mt-0.5">
                                 <span id="pdfAccessBadge" class="badge rounded-pill fw-medium" style="font-size:0.68rem;"></span>
+                                <span id="pdfSiklusBadge" class="badge rounded-pill fw-bold px-2.5 py-0.5 border" style="font-size:0.68rem; display:none;"></span>
                                 <span id="pdfTaBadge" class="badge bg-white bg-opacity-20 text-white border border-white border-opacity-25 rounded-pill fw-medium px-2 py-0.5" style="font-size:0.68rem; display:none;"></span>
                                 <span id="pdfTotalInfo" class="text-white-50 small" style="font-size:0.7rem;"></span>
                             </div>
@@ -75,7 +76,7 @@
                 <!-- Standar & Narasi Berkas Ribbon (Responsive & Scrollable) -->
                 <div id="pdfModalNarasiWrap" class="px-3.5 py-2.5 text-white border-bottom border-secondary border-opacity-25" style="display:none; background:#0F172A;">
                     <div class="d-flex flex-column gap-2">
-                        <div id="pdfModalStandarWrap" class="d-flex align-items-center gap-1.5 flex-wrap" style="display:none;"></div>
+                        <div id="pdfModalStandarWrap" class="d-flex flex-column gap-1.5" style="display:none;"></div>
                         
                         <!-- Narasi / Keterangan Berkas Callout Notice (Prominent & Eye-Catching) -->
                         <div id="pdfModalNarasiRow" class="rounded-3 p-3 d-flex flex-column gap-1.5 shadow-sm" style="display:none; background: linear-gradient(135deg, rgba(30, 58, 138, 0.45) 0%, rgba(15, 23, 42, 0.85) 100%); border: 1px solid rgba(56, 189, 248, 0.45); border-left: 5px solid #0EA5E9 !important;">
