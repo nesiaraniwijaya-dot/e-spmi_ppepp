@@ -1798,22 +1798,76 @@ function normalize_tahun_akademik(?string $input): string {
 }
 
 /**
- * Hitung otomatis Tahun Akademik berdasarkan Tanggal Dokumen
- * Aturan Kalender Akademik:
- * 1 September Tahun N s/d 31 Desember Tahun N -> N / (N + 1)
- * 1 Januari Tahun N+1 s/d 31 Agustus Tahun N+1 -> N / (N + 1)
+ * Ambil daftar rentang tanggal (tanggal_mulai s/d tanggal_selesai) per Tahun Akademik
+ * Diurutkan dari Tahun Akademik terbaru agar bila terjadi irisan tanggal, periode terbaru diprioritaskan.
  */
-function calculate_tahun_akademik_from_date(?string $dateStr): string {
+function get_tahun_akademik_date_ranges($db = null, bool $forceRefresh = false): array {
+    static $cached = null;
+    if ($cached !== null && $db === null && !$forceRefresh) {
+        return $cached;
+    }
+    try {
+        if ($db instanceof Database) {
+            $pdo = $db->getConnection();
+        } elseif ($db instanceof PDO) {
+            $pdo = $db;
+        } else {
+            require_once ROOT_PATH . '/config/database.php';
+            $pdo = Database::getInstance()->getConnection();
+        }
+        $rows = $pdo->query("
+            SELECT tahun_akademik, tanggal_mulai, tanggal_selesai
+            FROM tahun_akademik_settings
+            WHERE tanggal_mulai IS NOT NULL AND tanggal_selesai IS NOT NULL
+            ORDER BY tahun_akademik DESC, id DESC
+        ")->fetchAll() ?: [];
+        $ranges = [];
+        foreach ($rows as $row) {
+            $ta = normalize_tahun_akademik($row['tahun_akademik'] ?? '');
+            if ($ta === '') continue;
+            $ranges[] = [
+                'tahun_akademik' => $ta,
+                'tanggal_mulai' => substr((string)$row['tanggal_mulai'], 0, 10),
+                'tanggal_selesai' => substr((string)$row['tanggal_selesai'], 0, 10),
+            ];
+        }
+        if ($db === null) {
+            $cached = $ranges;
+        }
+        return $ranges;
+    } catch (\Throwable $e) {
+        return [];
+    }
+}
+
+/**
+ * Hitung otomatis Tahun Akademik berdasarkan Tanggal Dokumen
+ * Prioritas:
+ * 1. Cocokkan terhadap rentang tanggal_mulai - tanggal_selesai kustom dari pengaturan LPM
+ *    (mengutamakan periode Tahun Akademik terbaru bila rentang tanggal beririsan).
+ * 2. Fallback ke aturan bawaan 1 September - 31 Agustus bila di luar rentang terdaftar.
+ */
+function calculate_tahun_akademik_from_date(?string $dateStr, $db = null, bool $forceRefresh = false): string {
     if (empty($dateStr)) return '';
     $ts = strtotime($dateStr);
     if (!$ts) return '';
+    $ymd = date('Y-m-d', $ts);
+
+    $ranges = get_tahun_akademik_date_ranges($db, $forceRefresh);
+    foreach ($ranges as $r) {
+        if (!empty($r['tanggal_mulai']) && !empty($r['tanggal_selesai'])) {
+            if ($ymd >= $r['tanggal_mulai'] && $ymd <= $r['tanggal_selesai']) {
+                return $r['tahun_akademik'];
+            }
+        }
+    }
+
     $year = (int)date('Y', $ts);
     $month = (int)date('n', $ts);
     if ($month >= 9) {
         return "{$year}/" . ($year + 1);
-    } else {
-        return ($year - 1) . "/{$year}";
     }
+    return ($year - 1) . "/{$year}";
 }
 
 /**

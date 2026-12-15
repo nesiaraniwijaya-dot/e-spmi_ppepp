@@ -765,123 +765,13 @@
     })();
     </script>
 
-    <!-- Global Helper: Auto-Pair Format Tahun Akademik YYYY/YYYY (misal ketik 2025 langsung jadi 2025/2026) -->
+    <!-- Global Helper: Auto-Pair & Pemetaan Kalender Periode Tahun Akademik -->
     <script>
-    window.autoPairTahunAkademik = function(input, event) {
-        if (!input) return;
-
-        // Cegah auto-pair jika user sedang menekan tombol Backspace atau Delete saat mengetik
-        if (event && (
-            event.inputType === 'deleteContentBackward' || 
-            event.inputType === 'deleteContentForward' || 
-            event.key === 'Backspace' || 
-            event.key === 'Delete'
-        )) {
-            return;
-        }
-
-        let val = (input.value || '').trim();
-        if (!val) return;
-
-        let formatted = null;
-
-        // 1. Ketik 4 digit tahun awal persis (contoh: "2025", "2021", "2026")
-        if (/^\d{4}$/.test(val)) {
-            const y1 = parseInt(val, 10);
-            if (y1 >= 1990 && y1 <= 2099) {
-                formatted = y1 + '/' + (y1 + 1);
-            }
-        }
-        // 2. Ketik 4 digit diikuti slash atau dash (contoh: "2025/", "2025-")
-        else if (/^(\d{4})[\/-]$/.test(val)) {
-            const y1 = parseInt(val.substring(0, 4), 10);
-            if (y1 >= 1990 && y1 <= 2099) {
-                formatted = y1 + '/' + (y1 + 1);
-            }
-        }
-        // 3. Format 2025-2026 -> 2025/2026
-        else if (/^(\d{4})-(\d{4})$/.test(val)) {
-            const m = val.match(/^(\d{4})-(\d{4})$/);
-            formatted = m[1] + '/' + m[2];
-        }
-        // 4. Format 2025/26 atau 2025-26 -> 2025/2026
-        else if (/^(\d{4})[\/-](\d{2})$/.test(val)) {
-            const m = val.match(/^(\d{4})[\/-](\d{2})$/);
-            const century = m[1].substring(0, 2);
-            formatted = m[1] + '/' + century + m[2];
-        }
-        // 4b. User mengubah tahun awal pada pasangan lengkap YYYY/YYYY (misal 2026/2027 diedit jadi 2025/2027)
-        else if (/^(\d{4})\/(\d{4})$/.test(val)) {
-            const m = val.match(/^(\d{4})\/(\d{4})$/);
-            const y1 = parseInt(m[1], 10);
-            const y2 = parseInt(m[2], 10);
-            const selStart = (typeof input.selectionStart === 'number') ? input.selectionStart : 9;
-            const isActiveEdit = !!(event && (event.type === 'input' || event.type === 'keyup' || event.type === 'paste'));
-            if (y1 >= 1990 && y1 <= 2099 && y2 !== y1 + 1 && isActiveEdit && selStart <= 5) {
-                formatted = y1 + '/' + (y1 + 1);
-            }
-        }
-        // 5. Khusus saat blur / focusout: jika masih berupa 4 digit atau format parsial
-        else if (event && (event.type === 'blur' || event.type === 'focusout' || event.type === 'change')) {
-            const match4 = val.match(/^(\d{4})/);
-            if (match4) {
-                const y1 = parseInt(match4[1], 10);
-                if (y1 >= 1990 && y1 <= 2099) {
-                    formatted = y1 + '/' + (y1 + 1);
-                }
-            }
-        }
-
-        if (formatted && formatted !== input.value) {
-            const prevCaret = (typeof input.selectionStart === 'number') ? input.selectionStart : formatted.length;
-            const hadFullPairBefore = /^\d{4}\/\d{4}$/.test(val);
-            input.value = formatted;
-            try {
-                if (typeof input.setSelectionRange === 'function') {
-                    const pos = (hadFullPairBefore && prevCaret <= 4) ? prevCaret : input.value.length;
-                    input.setSelectionRange(pos, pos);
-                }
-            } catch (err) {}
-            // Trigger change event agar live preview / validasi sinkron
-            input.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-    };
-
-    window.calculateTahunAkademikFromDate = function(dateStr) {
-        if (!dateStr) return '';
-        const parts = dateStr.split('-');
-        if (parts.length === 3) {
-            const year = parseInt(parts[0], 10);
-            const month = parseInt(parts[1], 10);
-            if (!isNaN(year) && !isNaN(month)) {
-                return (month >= 9) ? (year + '/' + (year + 1)) : ((year - 1) + '/' + year);
-            }
-        }
-        const d = new Date(dateStr);
-        if (isNaN(d.getTime())) return '';
-        const year = d.getFullYear();
-        const month = d.getMonth() + 1;
-        return (month >= 9) ? (year + '/' + (year + 1)) : ((year - 1) + '/' + year);
-    };
-
-    (function() {
-        function isTahunAkademikInput(el) {
-            if (!el || el.tagName !== 'INPUT') return false;
-            return el.classList.contains('input-tahun-akademik') ||
-                   el.id === 'tahun_akademik' ||
-                   (el.name && el.name.includes('tahun_akademik'));
-        }
-
-        // Global Event Delegation di seluruh document
-        ['input', 'keyup', 'focusout', 'change', 'paste'].forEach(function(evtName) {
-            document.addEventListener(evtName, function(e) {
-                const el = e.target;
-                if (!isTahunAkademikInput(el)) return;
-                window.autoPairTahunAkademik(el, e);
-            });
-        });
-    })();
+    if (!Array.isArray(window.ACADEMIC_YEAR_RANGES)) {
+        window.ACADEMIC_YEAR_RANGES = <?= json_encode(get_tahun_akademik_date_ranges(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
+    }
     </script>
+    <script src="<?= asset('js/academic_year_helper.js') ?>"></script>
 
     <!-- Global Helper: Update Real-Time Siklus PPEPP Tab Counters -->
     <script>

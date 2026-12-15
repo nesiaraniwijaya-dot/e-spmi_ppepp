@@ -126,78 +126,10 @@ if ($currentUser && Auth::isProdi() && $headerProdiId > 0) {
         window.BASE_URL = '<?= base_url() ?>';
         window.IS_USER_LOGGED_IN = <?= Auth::check() ? 'true' : 'false' ?>;
         window.LOGIN_URL = '<?= base_url("login") ?>';
-        window.autoPairTahunAkademik = function(input, event) {
-            if (!input) return;
-            if (event && (
-                event.inputType === 'deleteContentBackward' || 
-                event.inputType === 'deleteContentForward' || 
-                event.key === 'Backspace' || 
-                event.key === 'Delete'
-            )) {
-                return;
-            }
-            let val = (input.value || '').trim();
-            if (!val) return;
-            let formatted = null;
-            if (/^\d{4}$/.test(val)) {
-                const y1 = parseInt(val, 10);
-                if (y1 >= 1990 && y1 <= 2099) formatted = y1 + '/' + (y1 + 1);
-            } else if (/^(\d{4})[\/-]$/.test(val)) {
-                const y1 = parseInt(val.substring(0, 4), 10);
-                if (y1 >= 1990 && y1 <= 2099) formatted = y1 + '/' + (y1 + 1);
-            } else if (/^(\d{4})-(\d{4})$/.test(val)) {
-                const m = val.match(/^(\d{4})-(\d{4})$/);
-                formatted = m[1] + '/' + m[2];
-            } else if (/^(\d{4})[\/-](\d{2})$/.test(val)) {
-                const m = val.match(/^(\d{4})[\/-](\d{2})$/);
-                const century = m[1].substring(0, 2);
-                formatted = m[1] + '/' + century + m[2];
-            } else if (/^(\d{4})\/(\d{4})$/.test(val)) {
-                const m = val.match(/^(\d{4})\/(\d{4})$/);
-                const y1 = parseInt(m[1], 10);
-                const y2 = parseInt(m[2], 10);
-                const selStart = (typeof input.selectionStart === 'number') ? input.selectionStart : 9;
-                const isActiveEdit = !!(event && (event.type === 'input' || event.type === 'keyup' || event.type === 'paste'));
-                if (y1 >= 1990 && y1 <= 2099 && y2 !== y1 + 1 && isActiveEdit && selStart <= 5) {
-                    formatted = y1 + '/' + (y1 + 1);
-                }
-            } else if (event && (event.type === 'blur' || event.type === 'focusout' || event.type === 'change')) {
-                const match4 = val.match(/^(\d{4})/);
-                if (match4) {
-                    const y1 = parseInt(match4[1], 10);
-                    if (y1 >= 1990 && y1 <= 2099) formatted = y1 + '/' + (y1 + 1);
-                }
-            }
-            if (formatted && formatted !== input.value) {
-                const prevCaret = (typeof input.selectionStart === 'number') ? input.selectionStart : formatted.length;
-                const hadFullPairBefore = /^\d{4}\/\d{4}$/.test(val);
-                input.value = formatted;
-                try {
-                    if (typeof input.setSelectionRange === 'function') {
-                        const pos = (hadFullPairBefore && prevCaret <= 4) ? prevCaret : input.value.length;
-                        input.setSelectionRange(pos, pos);
-                    }
-                } catch (err) {}
-                input.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-        };
-
-        window.calculateTahunAkademikFromDate = function(dateStr) {
-            if (!dateStr) return '';
-            const parts = dateStr.split('-');
-            if (parts.length === 3) {
-                const year = parseInt(parts[0], 10);
-                const month = parseInt(parts[1], 10);
-                if (!isNaN(year) && !isNaN(month)) {
-                    return (month >= 9) ? (year + '/' + (year + 1)) : ((year - 1) + '/' + year);
-                }
-            }
-            const d = new Date(dateStr);
-            if (isNaN(d.getTime())) return '';
-            const year = d.getFullYear();
-            const month = d.getMonth() + 1;
-            return (month >= 9) ? (year + '/' + (year + 1)) : ((year - 1) + '/' + year);
-        };
+        window.ACADEMIC_YEAR_RANGES = <?= json_encode(get_tahun_akademik_date_ranges(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
+    </script>
+    <script src="<?= asset('js/academic_year_helper.js') ?>"></script>
+    <script>
         (function() {
             var isDesktop = window.innerWidth > 991.98;
             var storedCollapsed = localStorage.getItem('admin_sidebar_collapsed');

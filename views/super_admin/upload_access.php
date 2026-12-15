@@ -20,7 +20,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
             <h3 class="fw-bold text-dark-blue mb-1 d-flex align-items-center gap-2">
                 <i class="fas fa-calendar-check text-primary"></i> Manajemen Tahun Akademik &amp; Akses Upload
             </h3>
-            <p class="text-muted small mb-0">Portal terpadu LPM untuk mengontrol tahun ajaran aktif, siklus kalender (1 Sept s/d 31 Agt), batas tenggat (deadline), serta verifikasi permohonan dispensasi akses unit.</p>
+            <p class="text-muted small mb-0">Portal terpadu LPM untuk mengontrol periode tahun ajaran aktif, tanggal mulai &amp; berakhir per periode (bawaan 1 Sept s/d 31 Agt, bebas disesuaikan), batas tenggat opsional, serta verifikasi permohonan dispensasi akses unit.</p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <?php if (Auth::canActionLpmMenu('upload_access')): ?>
@@ -147,8 +147,8 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                         <div class="lh-sm">
                             <div class="fw-bold text-dark-blue mb-1" style="font-size: 0.92rem;">Pengaturan Multi-Periode Upload &amp; Kalender Siklus Mutu UNIKA</div>
                             <div class="text-muted small" style="font-size: 0.8rem; line-height: 1.5;">
-                                Setiap Tahun Akademik berjalan mulai <strong>1 September</strong> hingga <strong>31 Agustus</strong> tahun berikutnya.
-                                Gunakan <strong>Switch Aktif</strong> untuk membuka <strong>satu atau beberapa Tahun Akademik sekaligus</strong> (langsung siap unggah tanpa wajib mengatur tenggat; minimal 1 periode aktif). Tombol <strong>Tenggat</strong> hanya bersifat opsional bila LPM ingin membatasi batas akhir upload tertentu.
+                                Setiap Tahun Akademik memiliki <strong>Tanggal Mulai</strong> dan <strong>Tanggal Selesai</strong> masing-masing (bawaan <strong>1 September – 31 Agustus</strong>, namun dapat diatur berbeda tiap periode lewat tombol Tambah atau ikon Pensil). Pemetaan Tahun Akademik dari Tanggal Dokumen mengikuti rentang ini dan memprioritaskan periode terbaru bila beririsan.
+                                Gunakan <strong>Switch Aktif</strong> untuk membuka satu atau beberapa periode sekaligus (langsung siap unggah tanpa wajib tenggat; minimal 1 periode aktif).
                             </div>
                         </div>
                     </div>
@@ -475,8 +475,8 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                         <!-- Shortcut Preset Deadline -->
                         <div class="d-flex align-items-center gap-1.5 flex-wrap mt-2 pt-1">
                             <span class="text-muted small me-1" style="font-size: 0.72rem;">Preset Cepat:</span>
-                            <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-0.5" style="font-size: 0.72rem;" onclick="setDeadlinePreset('end_ay')">
-                                <i class="fas fa-calendar-day me-1"></i>31 Agustus 23:59 (Akhir TA)
+                            <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-0.5" style="font-size: 0.72rem;" id="presetEndAyBtn" onclick="setDeadlinePreset('end_ay')">
+                                <i class="fas fa-calendar-day me-1"></i><span id="presetEndAyLabel">Akhir Periode TA</span> (23:59)
                             </button>
                             <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-0.5" style="font-size: 0.72rem;" onclick="setDeadlinePreset('plus_7')">
                                 +7 Hari
@@ -512,13 +512,27 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                 </h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <form action="<?= base_url('admin/upload-access/save-deadline') ?>" method="POST">
+            <form action="<?= base_url('admin/upload-access/save-deadline') ?>" method="POST" onsubmit="return validatePeriodDateRange('new_ay_mulai', 'new_ay_selesai')">
                 <div class="modal-body p-4">
                     <div class="mb-3">
                         <label class="form-label fw-semibold small text-secondary">Tahun Akademik <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control input-tahun-akademik" id="new_ay_input" name="tahun_akademik" placeholder="Contoh: 2027/2028" maxlength="9" required oninput="autoPairTahunAkademik(this, event)">
+                        <input type="text" class="form-control input-tahun-akademik" id="new_ay_input" name="tahun_akademik" placeholder="Contoh: 2027/2028" maxlength="9" required oninput="autoPairTahunAkademik(this, event); syncNewAyDefaultDates();" onchange="syncNewAyDefaultDates();">
                         <div class="form-text small" style="font-size: 0.72rem;">Format: <code>YYYY/YYYY</code> (Contoh: 2027/2028)</div>
                     </div>
+
+                    <div class="row g-2 mb-2.5">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small text-secondary">Tanggal Mulai <span class="text-danger">*</span></label>
+                            <input type="date" class="form-control" name="tanggal_mulai" id="new_ay_mulai" required oninput="markNewAyDateCustom(); updateNewAyOverlapNotice();" onchange="markNewAyDateCustom(); updateNewAyOverlapNotice();">
+                            <div class="form-text small" style="font-size: 0.7rem;">Bawaan: 1 Sept (bebas diubah)</div>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small text-secondary">Tanggal Selesai <span class="text-danger">*</span></label>
+                            <input type="date" class="form-control" name="tanggal_selesai" id="new_ay_selesai" required oninput="markNewAyDateCustom(); updateNewAyOverlapNotice();" onchange="markNewAyDateCustom(); updateNewAyOverlapNotice();">
+                            <div class="form-text small" style="font-size: 0.7rem;">Bawaan: 31 Agt (bebas diubah)</div>
+                        </div>
+                    </div>
+                    <div id="newAyOverlapWarn" class="alert alert-warning py-2 px-3 rounded-3 small mb-3 d-none" style="font-size: 0.74rem;"></div>
 
                     <div class="form-check form-switch p-3 rounded-3 bg-light border mb-3">
                         <input class="form-check-input ms-0 me-2" type="checkbox" role="switch" id="new_ay_is_active" name="is_active" value="1" checked>
@@ -555,7 +569,7 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                 </h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <form action="<?= base_url('admin/tahun-akademik/save') ?>" method="POST">
+            <form action="<?= base_url('admin/tahun-akademik/save') ?>" method="POST" onsubmit="return validatePeriodDateRange('edit_period_mulai', 'edit_period_selesai')">
                 <input type="hidden" name="id" id="edit_period_setting_id" value="">
                 <input type="hidden" name="tahun_akademik" id="edit_period_ta" value="">
                 <div class="modal-body p-4">
@@ -564,18 +578,19 @@ require_once ROOT_PATH . '/views/layouts/admin_header.php';
                         <input type="text" class="form-control bg-light" id="edit_period_ta_display" readonly>
                     </div>
 
-                    <div class="row g-2 mb-3">
+                    <div class="row g-2 mb-2.5">
                         <div class="col-6">
                             <label class="form-label fw-semibold small text-secondary">Tanggal Mulai <span class="text-danger">*</span></label>
-                            <input type="date" class="form-control" name="tanggal_mulai" id="edit_period_mulai" required>
-                            <div class="form-text small" style="font-size: 0.7rem;">Standar: 1 September</div>
+                            <input type="date" class="form-control" name="tanggal_mulai" id="edit_period_mulai" required oninput="updateEditPeriodOverlapNotice()" onchange="updateEditPeriodOverlapNotice()">
+                            <div class="form-text small" style="font-size: 0.7rem;">Bawaan: 1 Sept (bebas diubah)</div>
                         </div>
                         <div class="col-6">
                             <label class="form-label fw-semibold small text-secondary">Tanggal Selesai <span class="text-danger">*</span></label>
-                            <input type="date" class="form-control" name="tanggal_selesai" id="edit_period_selesai" required>
-                            <div class="form-text small" style="font-size: 0.7rem;">Standar: 31 Agustus</div>
+                            <input type="date" class="form-control" name="tanggal_selesai" id="edit_period_selesai" required oninput="updateEditPeriodOverlapNotice()" onchange="updateEditPeriodOverlapNotice()">
+                            <div class="form-text small" style="font-size: 0.7rem;">Bawaan: 31 Agt (bebas diubah)</div>
                         </div>
                     </div>
+                    <div id="editPeriodOverlapWarn" class="alert alert-warning py-2 px-3 rounded-3 small mb-3 d-none" style="font-size: 0.74rem;"></div>
 
                     <div class="mb-3">
                         <label class="form-label fw-semibold small text-secondary">Keterangan / Kebijakan LPM</label>
@@ -770,10 +785,29 @@ function handleToggleActiveYear(id, taName, switchEl) {
 }
 
 // 2. Buka Modal Atur Tenggat Waktu (Deadline)
+let currentDeadlinePeriodEndDate = '';
+function formatIndoShortDateStr(ymd) {
+    if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return '';
+    const months = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Ags','Sep','Okt','Nov','Des'];
+    const p = ymd.split('-');
+    const mIdx = parseInt(p[1], 10) - 1;
+    return `${parseInt(p[2], 10)} ${months[mIdx] || p[1]} ${p[0]}`;
+}
+
 function openDeadlineModal(data) {
     document.getElementById('deadline_ay_id').value = data.id || '';
     document.getElementById('deadline_ay_ta').value = data.tahun_akademik || '';
     document.getElementById('deadline_display_ta').textContent = data.tahun_akademik || '-';
+    currentDeadlinePeriodEndDate = (data.tanggal_selesai || '').substring(0, 10);
+
+    const endLabelEl = document.getElementById('presetEndAyLabel');
+    if (endLabelEl) {
+        if (currentDeadlinePeriodEndDate && /^\d{4}-\d{2}-\d{2}$/.test(currentDeadlinePeriodEndDate)) {
+            endLabelEl.textContent = formatIndoShortDateStr(currentDeadlinePeriodEndDate) + ' (Akhir TA)';
+        } else {
+            endLabelEl.textContent = '31 Agt (Akhir TA)';
+        }
+    }
     
     const badgeWrap = document.getElementById('deadline_display_badge');
     if (data.is_active == 1) {
@@ -822,6 +856,10 @@ function setDeadlinePreset(type) {
     let targetDate = new Date();
 
     if (type === 'end_ay') {
+        if (currentDeadlinePeriodEndDate && /^\d{4}-\d{2}-\d{2}$/.test(currentDeadlinePeriodEndDate)) {
+            document.getElementById('deadline_datetime_input').value = `${currentDeadlinePeriodEndDate}T23:59`;
+            return;
+        }
         let endYear = now.getFullYear();
         if (taVal && taVal.includes('/')) {
             const parts = taVal.split('/');
@@ -829,7 +867,7 @@ function setDeadlinePreset(type) {
                 endYear = parseInt(parts[1], 10);
             }
         }
-        targetDate = new Date(endYear, 7, 31, 23, 59, 0); // 31 Agustus 23:59
+        targetDate = new Date(endYear, 7, 31, 23, 59, 0); // fallback 31 Agustus 23:59
     } else if (type === 'plus_7') {
         targetDate.setDate(targetDate.getDate() + 7);
         targetDate.setHours(23, 59, 0, 0);
@@ -846,26 +884,118 @@ function setDeadlinePreset(type) {
     document.getElementById('deadline_datetime_input').value = `${y}-${m}-${d}T${hh}:${mm}`;
 }
 
+function defaultPeriodDatesForTa(taVal) {
+    const m = String(taVal || '').trim().match(/^(\d{4})\/(\d{4})$/);
+    if (m) {
+        return { mulai: `${m[1]}-09-01`, selesai: `${m[2]}-08-31` };
+    }
+    return { mulai: '', selesai: '' };
+}
+
+function renderOverlapNotice(warnElId, targetTa, startVal, endVal) {
+    const warnEl = document.getElementById(warnElId);
+    if (!warnEl) return;
+    if (!startVal || !endVal || endVal < startVal) {
+        warnEl.classList.add('d-none');
+        warnEl.innerHTML = '';
+        return;
+    }
+    const ranges = Array.isArray(window.ACADEMIC_YEAR_RANGES) ? window.ACADEMIC_YEAR_RANGES : [];
+    const normTa = String(targetTa || '').trim();
+    const overlaps = ranges.filter(r =>
+        r && r.tahun_akademik && r.tahun_akademik !== normTa &&
+        r.tanggal_mulai && r.tanggal_selesai &&
+        r.tanggal_mulai <= endVal && r.tanggal_selesai >= startVal
+    );
+    if (overlaps.length === 0) {
+        warnEl.classList.add('d-none');
+        warnEl.innerHTML = '';
+        return;
+    }
+    const listText = overlaps
+        .map(o => `<strong>${o.tahun_akademik}</strong> (${formatIndoShortDateStr(o.tanggal_mulai)} – ${formatIndoShortDateStr(o.tanggal_selesai)})`)
+        .join(', ');
+    warnEl.innerHTML = `<i class="fas fa-circle-info me-1 text-warning"></i> Rentang tanggal beririsan dengan ${listText}. Tetap dapat disimpan; pemetaan otomatis memprioritaskan periode Tahun Akademik terbaru.`;
+    warnEl.classList.remove('d-none');
+}
+
+function validatePeriodDateRange(startId, endId) {
+    const sEl = document.getElementById(startId);
+    const eEl = document.getElementById(endId);
+    if (sEl && eEl && sEl.value && eEl.value && eEl.value < sEl.value) {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ icon: 'warning', title: 'Rentang Tanggal Tidak Valid', text: 'Tanggal Selesai tidak boleh lebih awal dari Tanggal Mulai.' });
+        } else {
+            alert('Tanggal Selesai tidak boleh lebih awal dari Tanggal Mulai.');
+        }
+        return false;
+    }
+    return true;
+}
+
+function markNewAyDateCustom() {
+    const mEl = document.getElementById('new_ay_mulai');
+    const sEl = document.getElementById('new_ay_selesai');
+    if (mEl) mEl.dataset.manual = '1';
+    if (sEl) sEl.dataset.manual = '1';
+}
+
+function syncNewAyDefaultDates() {
+    const taVal = document.getElementById('new_ay_input')?.value || '';
+    const defs = defaultPeriodDatesForTa(taVal);
+    const mEl = document.getElementById('new_ay_mulai');
+    const sEl = document.getElementById('new_ay_selesai');
+    if (defs.mulai && mEl && mEl.dataset.manual !== '1') mEl.value = defs.mulai;
+    if (defs.selesai && sEl && sEl.dataset.manual !== '1') sEl.value = defs.selesai;
+    updateNewAyOverlapNotice();
+}
+
+function updateNewAyOverlapNotice() {
+    renderOverlapNotice(
+        'newAyOverlapWarn',
+        document.getElementById('new_ay_input')?.value || '',
+        document.getElementById('new_ay_mulai')?.value || '',
+        document.getElementById('new_ay_selesai')?.value || ''
+    );
+}
+
+function updateEditPeriodOverlapNotice() {
+    renderOverlapNotice(
+        'editPeriodOverlapWarn',
+        document.getElementById('edit_period_ta')?.value || '',
+        document.getElementById('edit_period_mulai')?.value || '',
+        document.getElementById('edit_period_selesai')?.value || ''
+    );
+}
+
 // 3. Tambah Tahun Akademik Baru (default langsung aktif tanpa wajib tenggat)
 function openCreateYearModal() {
     document.getElementById('new_ay_input').value = '';
+    const mEl = document.getElementById('new_ay_mulai');
+    const sEl = document.getElementById('new_ay_selesai');
+    if (mEl) { mEl.value = ''; mEl.dataset.manual = ''; }
+    if (sEl) { sEl.value = ''; sEl.dataset.manual = ''; }
     document.getElementById('new_ay_is_active').checked = true;
     document.getElementById('new_ay_deadline').value = '';
+    updateNewAyOverlapNotice();
     const modal = new bootstrap.Modal(document.getElementById('modalAddAcademicYear'));
     modal.show();
 }
 
 // 4. Ubah Periode Kalender & Catatan
 function openEditPeriodModal(data) {
+    const ta = data.tahun_akademik || '';
+    const defs = defaultPeriodDatesForTa(ta);
     document.getElementById('edit_period_setting_id').value = data.setting_id || '';
-    document.getElementById('edit_period_ta').value = data.tahun_akademik || '';
-    document.getElementById('edit_period_ta_display').value = data.tahun_akademik || '';
-    document.getElementById('edit_period_mulai').value = data.tanggal_mulai || '';
-    document.getElementById('edit_period_selesai').value = data.tanggal_selesai || '';
+    document.getElementById('edit_period_ta').value = ta;
+    document.getElementById('edit_period_ta_display').value = ta;
+    document.getElementById('edit_period_mulai').value = (data.tanggal_mulai || defs.mulai || '').substring(0, 10);
+    document.getElementById('edit_period_selesai').value = (data.tanggal_selesai || defs.selesai || '').substring(0, 10);
     document.getElementById('edit_period_catatan').value = data.setting_catatan || data.keterangan || '';
     document.getElementById('edit_period_is_open').checked = (data.is_open == 1);
     
-    document.getElementById('editPeriodTitle').innerHTML = '<i class="fas fa-pencil me-1.5 text-warning"></i> Ubah Periode TA: ' + data.tahun_akademik;
+    document.getElementById('editPeriodTitle').innerHTML = '<i class="fas fa-pencil me-1.5 text-warning"></i> Ubah Periode Kalender TA: ' + ta;
+    updateEditPeriodOverlapNotice();
     
     const modal = new bootstrap.Modal(document.getElementById('modalEditPeriod'));
     modal.show();

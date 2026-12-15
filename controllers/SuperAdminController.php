@@ -2777,19 +2777,24 @@ class SuperAdminController extends Controller {
             return;
         }
 
-        [$defaultMulai, $defaultSelesai] = $this->resolveAcademicYearDates($tahunAkademik);
-        $tglMulai = !empty($_POST['tanggal_mulai']) ? trim($_POST['tanggal_mulai']) : $defaultMulai;
-        $tglSelesai = !empty($_POST['tanggal_selesai']) ? trim($_POST['tanggal_selesai']) : $defaultSelesai;
-
         try {
+            [$tglMulai, $tglSelesai] = $this->validateAndResolvePeriodRange(
+                $tahunAkademik,
+                $_POST['tanggal_mulai'] ?? null,
+                $_POST['tanggal_selesai'] ?? null
+            );
+
             $this->db->beginTransaction();
             $res = $this->syncUnifiedPeriodState($tahunAkademik, $isOpen, $catatan, true, $tglMulai, $tglSelesai);
             $this->db->commit();
 
+            $overlaps = $this->findOverlappingPeriods($tahunAkademik, $tglMulai, $tglSelesai);
             $actionLabel = $id ? 'diperbarui' : 'ditambahkan';
             $statusLabel = $isOpen ? 'Aktif & Dibuka' : 'Ditutup (Nonaktif)';
+            $rangeFmt = date('d M Y', strtotime($tglMulai)) . ' s/d ' . date('d M Y', strtotime($tglSelesai));
             $suffix = ($isOpen === 1 && !empty($res['deadline_cleared'])) ? ' Tenggat lampau otomatis dibebaskan.' : '';
-            Auth::setFlash('success', "Periode Tahun Akademik {$tahunAkademik} berhasil {$actionLabel} ({$statusLabel}).{$suffix}");
+            $suffix .= $this->formatOverlapFlashSuffix($overlaps);
+            Auth::setFlash('success', "Periode Tahun Akademik {$tahunAkademik} ({$rangeFmt}) berhasil {$actionLabel} ({$statusLabel}).{$suffix}");
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
@@ -3527,7 +3532,7 @@ class SuperAdminController extends Controller {
         // Otomatis sinkronkan rekaman antara academic_year_deadlines dan tahun_akademik_settings
         $this->syncAcademicYearTables();
 
-        // 1. Data Terpadu Tahun Akademik (Multi-Periode Aktif, Kalender 1 Sept - 31 Agt, Tenggat Opsional, dan Dokumen)
+        // 1. Data Terpadu Tahun Akademik (Multi-Periode Aktif, Rentang Kalender Custom per Periode, Tenggat Opsional, dan Dokumen)
         $deadlines = $this->db->query("
             SELECT 
                 d.id,
@@ -3592,7 +3597,7 @@ class SuperAdminController extends Controller {
     }
 
     /**
-     * Hitung rentang tanggal kalender standar UNIKA (1 September - 31 Agustus) dari Tahun Akademik
+     * Hitung rentang tanggal kalender bawaan (1 September - 31 Agustus) dari Tahun Akademik
      * @return array{0: string, 1: string}
      */
     private function resolveAcademicYearDates(string $tahunAkademik): array {
@@ -3600,6 +3605,65 @@ class SuperAdminController extends Controller {
             return [$matches[1] . '-09-01', $matches[2] . '-08-31'];
         }
         return [date('Y') . '-09-01', (date('Y') + 1) . '-08-31'];
+    }
+
+    /**
+     * Normalisasi dan validasi rentang tanggal_mulai s/d tanggal_selesai untuk satu periode akademik.
+     * @return array{0: string, 1: string}
+     */
+    private function validateAndResolvePeriodRange(string $tahunAkademik, ?string $rawMulai, ?string $rawSelesai): array {
+        [$defMulai, $defSelesai] = $this->resolveAcademicYearDates($tahunAkademik);
+        $mulaiStr = trim((string)$rawMulai);
+        $selesaiStr = trim((string)$rawSelesai);
+
+        $tglMulai = $mulaiStr !== '' ? date('Y-m-d', strtotime($mulaiStr) ?: 0) : $defMulai;
+        $tglSelesai = $selesaiStr !== '' ? date('Y-m-d', strtotime($selesaiStr) ?: 0) : $defSelesai;
+
+        if (($mulaiStr !== '' && !strtotime($mulaiStr)) || ($selesaiStr !== '' && !strtotime($selesaiStr))) {
+            throw new \Exception('Format tanggal mulai atau tanggal selesai periode tidak valid.');
+        }
+        if ($tglSelesai < $tglMulai) {
+            throw new \Exception('Tanggal selesai tidak boleh lebih awal dari tanggal mulai periode.');
+        }
+        return [$tglMulai, $tglSelesai];
+    }
+
+    /**
+     * Cari periode akademik lain yang rentang tanggalnya beririsan dengan rentang periode target.
+     */
+    private function findOverlappingPeriods(string $tahunAkademik, string $tglMulai, string $tglSelesai): array {
+        try {
+            $stmt = $this->db->prepare("
+                SELECT tahun_akademik, tanggal_mulai, tanggal_selesai
+                FROM tahun_akademik_settings
+                WHERE tahun_akademik != ?
+                  AND tanggal_mulai IS NOT NULL
+                  AND tanggal_selesai IS NOT NULL
+                  AND tanggal_mulai <= ?
+                  AND tanggal_selesai >= ?
+                ORDER BY tahun_akademik DESC
+            ");
+            $stmt->execute([$tahunAkademik, $tglSelesai, $tglMulai]);
+            return $stmt->fetchAll() ?: [];
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    /**
+     * Format informasi ringan apabila terdapat irisan tanggal antar periode akademik.
+     */
+    private function formatOverlapFlashSuffix(array $overlaps): string {
+        if (empty($overlaps)) {
+            return '';
+        }
+        $labels = array_map(function ($ov) {
+            $m = !empty($ov['tanggal_mulai']) ? date('d M Y', strtotime($ov['tanggal_mulai'])) : '-';
+            $s = !empty($ov['tanggal_selesai']) ? date('d M Y', strtotime($ov['tanggal_selesai'])) : '-';
+            return htmlspecialchars($ov['tahun_akademik']) . " ({$m}–{$s})";
+        }, $overlaps);
+        return ' Catatan: Rentang tanggal beririsan dengan ' . implode(', ', $labels)
+            . '; pemetaan otomatis akan memprioritaskan Tahun Akademik terbaru.';
     }
 
     /**
@@ -3762,6 +3826,10 @@ class SuperAdminController extends Controller {
         $isActive = isset($_POST['is_active']) ? ((int)$_POST['is_active'] === 1 ? 1 : 0) : null;
 
         try {
+            $overlaps = [];
+            $tglMulai = null;
+            $tglSelesai = null;
+
             $this->db->beginTransaction();
 
             if ($id) {
@@ -3792,10 +3860,16 @@ class SuperAdminController extends Controller {
                     throw new \Exception('Tahun akademik wajib diisi.');
                 }
 
+                [$tglMulai, $tglSelesai] = $this->validateAndResolvePeriodRange(
+                    $tahunAkademik,
+                    $_POST['tanggal_mulai'] ?? null,
+                    $_POST['tanggal_selesai'] ?? null
+                );
+
                 $finalIsActive = ($isActive !== null) ? $isActive : 1;
                 $finalKet = $keteranganInput !== '' ? $keteranganInput : ($finalIsActive ? 'Periode Aktif Dibuka' : 'Periode Nonaktif');
 
-                $this->syncUnifiedPeriodState($tahunAkademik, $finalIsActive, $finalKet, false);
+                $this->syncUnifiedPeriodState($tahunAkademik, $finalIsActive, $finalKet, false, $tglMulai, $tglSelesai);
 
                 $stmtUpdDl = $this->db->prepare("
                     UPDATE academic_year_deadlines
@@ -3808,13 +3882,15 @@ class SuperAdminController extends Controller {
                 $stmtId->execute([$tahunAkademik]);
                 $id = (int)$stmtId->fetchColumn();
                 $actionType = 'CREATE';
+                $overlaps = $this->findOverlappingPeriods($tahunAkademik, $tglMulai, $tglSelesai);
             }
 
             $this->db->commit();
 
             $deadlineLabel = $deadlineUpload ? date('d M Y, H:i', strtotime($deadlineUpload)) . ' WIB' : 'Bebas Tenggat Waktu';
+            $overlapSuffix = $this->formatOverlapFlashSuffix($overlaps);
             AuditLogger::log($actionType, 'Pengaturan Tenggat Akademik', (string)$id, "TA {$tahunAkademik} (Deadline: {$deadlineLabel})");
-            Auth::setFlash('success', "Pengaturan Tahun Akademik {$tahunAkademik} ({$deadlineLabel}) berhasil disimpan.");
+            Auth::setFlash('success', "Pengaturan Tahun Akademik {$tahunAkademik} ({$deadlineLabel}) berhasil disimpan.{$overlapSuffix}");
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();

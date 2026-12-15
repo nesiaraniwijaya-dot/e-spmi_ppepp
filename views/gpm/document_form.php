@@ -228,12 +228,12 @@ $siklusDefinitions = [
                                     <input type="text" class="form-control input-tahun-akademik bg-light" id="tahun_akademik" name="tahun_akademik" 
                                            value="<?= htmlspecialchars($currentTahun) ?>" 
                                            placeholder="Contoh: 2026/2027" maxlength="9" required readonly>
-                                    <span class="input-group-text bg-white border-start-0 text-muted" title="Otomatis dihitung dari Tanggal Dokumen (1 Sep – 31 Ags)">
+                                    <span class="input-group-text bg-white border-start-0 text-muted" title="Otomatis mengikuti kalender periode LPM berdasarkan Tanggal Dokumen">
                                         <i class="fas fa-magic text-primary" style="font-size: 0.85rem;"></i>
                                     </span>
                                 </div>
                                 <div class="form-text small text-muted" style="font-size: 0.72rem;">
-                                    Otomatis: 1 Sep – 31 Ags
+                                    Otomatis sesuai rentang kalender periode LPM
                                 </div>
                             </div>
                             <div class="col-md-4">
@@ -1697,11 +1697,11 @@ function createDocCardTemplate(idx) {
                             <label class="form-label fw-semibold small text-secondary">Tahun Akademik <span class="text-danger">*</span></label>
                             <div class="input-group">
                                 <input type="text" class="form-control input-tahun-akademik bg-light" name="docs[${idx}][tahun_akademik]" id="doc_ta_${idx}" value="${tahunAkadVal}" placeholder="Contoh: 2026/2027" maxlength="9" required readonly>
-                                <span class="input-group-text bg-white border-start-0 text-muted" title="Otomatis dihitung dari Tanggal Dokumen (1 Sep – 31 Ags)">
+                                <span class="input-group-text bg-white border-start-0 text-muted" title="Otomatis mengikuti kalender periode LPM berdasarkan Tanggal Dokumen">
                                     <i class="fas fa-magic text-primary" style="font-size: 0.8rem;"></i>
                                 </span>
                             </div>
-                            <div class="form-text small text-muted" style="font-size: 0.68rem;">Otomatis: 1 Sep – 31 Ags</div>
+                            <div class="form-text small text-muted" style="font-size: 0.68rem;">Otomatis sesuai kalender periode LPM</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold small text-secondary">Nomor Dokumen / SK (Opsional)</label>
